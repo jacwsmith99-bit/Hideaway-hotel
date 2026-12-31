@@ -1,5 +1,5 @@
-import { furnish } from './world.js'
-import { start, command } from './game.js'
+import { migrate } from './world.js?v=3'
+import { start, command } from './game.js?v=3'
 
 const $ = (id) => document.getElementById(id)
 const log = $('log'),
@@ -11,7 +11,47 @@ let game,
 const frame = $('frame'),
   titleScene = start(619)
 let paint
+// Chained commands may finish simulating before a single frame is presented.
+// Copy only mutable visual state so each successful step can play in order.
+const queue = []
+let playing = false
+function snapshot(g) {
+  const rooms = {}
+  for (const [id, r] of Object.entries(g.rooms))
+    rooms[id] = {
+      ...r,
+      loose: [...r.loose],
+      objects: r.objects.map((o) => ({ ...o, stash: [...o.stash] })),
+    }
+  const doors = Object.fromEntries(Object.entries(g.doors).map(([k, d]) => [k, { ...d }]))
+  queue.push({
+    ...g,
+    rooms,
+    doors,
+    view: { ...g.view },
+    keeper: { ...g.keeper },
+    lift: { ...g.lift },
+  })
+}
+function advance() {
+  if (!queue.length) {
+    playing = false
+    return
+  }
+  playing = true
+  const next = queue.shift()
+  try {
+    paint(next, false, true, advance)
+  } catch (e) {
+    console.warn(e)
+    playing = false
+    queue.length = 0
+    refresh()
+  }
+}
 function refresh() {
+  playing = false
+  queue.length = 0
   const title = $('play').hidden
   if (!paint || $('visual').value === 'text') {
     frame.hidden = true
@@ -22,7 +62,7 @@ function refresh() {
     frame.className = title ? 'cover' : ''
     const parent = title ? $('menu') : $('play')
     if (frame.parentElement !== parent) parent.prepend(frame)
-    paint(title ? titleScene : game, title)
+    paint(title ? titleScene : game, title, false)
   } catch (error) {
     console.warn('3D unavailable', error)
     frame.hidden = true
@@ -76,8 +116,8 @@ function menu() {
   $('continue').disabled = !game || !!game.outcome
   refresh()
 }
-function render(entries) {
-  refresh()
+function render(entries, reset = false) {
+  if (reset) refresh()
   for (const { kind, text } of entries) {
     const p = document.createElement('p')
     p.className = kind
@@ -96,7 +136,7 @@ function resume() {
   log.replaceChildren()
   history = game.log.filter((row) => row.kind === 'command').map((row) => row.text)
   cursor = history.length
-  render(game.log)
+  render(game.log, true)
   input.focus({ preventScroll: true })
 }
 function fresh() {
@@ -127,7 +167,11 @@ $('prompt').onsubmit = (event) => {
   const last = game.log.at(-1)
   history.push(c)
   cursor = history.length
-  command(game, c)
+  const animate =
+    paint && $('visual').value !== 'text' && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  command(game, c, animate ? snapshot : null)
+  if (!animate) refresh()
+  else if (!playing) advance()
   write(slot, game.outcome ? null : game)
   render(game.log.slice(game.log.indexOf(last) + 1))
 }
@@ -151,12 +195,12 @@ function resize() {
 window.visualViewport?.addEventListener('resize', resize)
 window.visualViewport?.addEventListener('scroll', resize)
 game = read(slot)
-if (![1, 2].includes(game?.version) || !game.rooms?.[game.at] || !Array.isArray(game.log))
+if (![1, 2, 3].includes(game?.version) || !game.rooms?.[game.at] || !Array.isArray(game.log))
   game = null
-if (game && !game.view) furnish(game)
+if (game) migrate(game)
 resize()
 menu()
-import('./view.js')
+import('./view.js?v=3')
   .then(({ createView }) => {
     paint = createView($('scene'))
     refresh()

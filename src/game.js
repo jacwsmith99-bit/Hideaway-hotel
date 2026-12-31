@@ -1,5 +1,5 @@
-import { generate, door, room, name, items, list, route } from './world.js'
-import { tick, audible, noise, encounter, breakAway } from './keeper.js'
+import { generate, door, room, name, items, list, route } from './world.js?v=3'
+import { tick, audible, noise, encounter, breakAway } from './keeper.js?v=3'
 
 const help = `Look left, right, behind or ahead. The service lift runs from the basement and East stairs to each upper service passage. Try “examine desk”, “peek office”, “close eyes” or “route to 312” for directions.
 
@@ -349,7 +349,7 @@ function action(g, c) {
       g.previous = null
       g.at = target
       g.focus = ''
-      g.view = { turn: 0 }
+      g.view = { turn: 0, lift: true }
       noise(g, target, 5)
       return line([
         'The cage shudders to a stop. A bell rings on floor ' + floor + '.',
@@ -591,7 +591,8 @@ function action(g, c) {
       }
       g.previous = g.at
       g.at = id
-      g.view = { turn: 0 }
+      const through = room(g).type === 'hall' || ['dining', 'yard', 'kitchen'].includes(id)
+      g.view = { turn: through && room(g).layout.portals[g.previous][0] === 0 ? 2 : 0 }
       g.focus = ''
       g.fatigue = fast ? g.fatigue + 1 : Math.max(0, g.fatigue - 1)
       text.push(describe(g), encounter(g))
@@ -650,7 +651,7 @@ function run(g, c) {
   return { text: line(out), stop: g.threat || g.outcome || heard || a.stopIf?.(), repeat: a.repeat }
 }
 
-export function command(g, input) {
+export function command(g, input, onStep) {
   if (g.outcome || !input.trim()) return
   record(g, 'command', input.trim())
   const commands = input
@@ -680,6 +681,7 @@ export function command(g, input) {
         g.threat || g.outcome === 'dead' ? 'danger' : result.free ? 'aside' : 'story',
         result.text,
       )
+      if (!result.free) onStep?.(g)
       if (result.stop) return
     } while (result.repeat)
   }

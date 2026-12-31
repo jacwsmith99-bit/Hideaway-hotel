@@ -1,6 +1,8 @@
+import { rise, liftX, worldPoint } from './plan.js?v=3'
+import { travel, track, motion, viaLift } from './travel.js?v=3'
 import * as T from '../vendor/three.module.min.js'
 import { texture } from './textures.js'
-import { door, room, name } from './world.js'
+import { door, room, name } from './world.js?v=3'
 
 const pi = Math.PI,
   brass = 0xc7924d,
@@ -22,7 +24,7 @@ export function createView(canvas) {
     powerPreference: 'low-power',
   })
   renderer.setSize(480, 270, false)
-  renderer.shadowMap.enabled = true
+  renderer.shadowMap.enabled = false
   renderer.shadowMap.type = T.PCFShadowMap
   const textures = new Map(),
     mats = new Map(),
@@ -33,10 +35,14 @@ export function createView(canvas) {
     if (!textures.has(key)) textures.set(key, texture(kind, label))
     return textures.get(key)
   }
-  function draw(g, title = false) {
-    const v = title ? { turn: 0 } : g.view
+  // Rooms are children of one scene in building coordinates. Only the
+  // neighbourhood of the camera path needs GPU resources on a given turn.
+  const building = new T.Scene()
+  const lens = new T.PerspectiveCamera(63, 16 / 9, 0.035, 52)
+  const temporary = []
+  function build(g, id, active, visible, ride, title = false) {
+    const v = active && !title ? g.view : { turn: 0 }
     const preview = v.peek && !g.threat
-    const id = title ? 'h23' : preview ? v.peek : g.at
     const r = room(g, id)
     const { width: w, length: d, flip, style, portals } = r.layout
     const hall = r.type === 'hall',
@@ -45,46 +51,19 @@ export function createView(canvas) {
       guest = /^\d/.test(id),
       service = r.type === 'utility'
     const showKeeper =
-      !title && id === g.keeper.at && (!g.hiding || preview) && (r.lit || g.light || g.threat)
-    const key = JSON.stringify([
-      title,
-      g.seed,
-      id,
-      r.lit,
-      r.objects.map((o) => [o.open, o.open && o.stash]),
-      r.loose,
-      r.links.map((x) => door(g, x, id)?.state),
-      g.gate,
-      g.lift?.floor,
-      g.light,
-      g.outcome,
-      v,
-      showKeeper,
-      g.hiding,
-      g.threat,
-    ])
-    if (key === lastKey) return
-    lastKey = key
-    const black = !title && (g.outcome === 'dead' || v.closed || (!r.lit && !g.light && !g.threat))
-    canvas.parentElement.dataset.mask = black
-      ? 'black'
-      : preview
-        ? 'peek'
-        : g.hiding === 'bed'
-          ? 'bed'
-          : g.hiding
-            ? 'slit'
-            : ''
-    if (black) {
-      renderer.setClearColor(0x000000)
-      renderer.clear()
-      return
-    }
-    const scene = new T.Scene(),
-      camera = new T.PerspectiveCamera(63, 16 / 9, 0.035, 45)
-    scene.background = new T.Color(outside ? 0x15232e : 0x080908)
-    scene.fog = new T.FogExp2(outside ? 0x12232b : 0x0e1010, hall ? 0.067 : 0.046)
-
+      active &&
+      !title &&
+      id === g.keeper.at &&
+      (!g.hiding || preview) &&
+      (r.lit || g.light || g.threat)
+    const scene = new T.Group(),
+      camera = new T.PerspectiveCamera()
+    const L = r.layout
+    scene.position.set(L.x, L.y, L.z)
+    scene.rotation.y = sides[L.rotation]
+    building.add(scene)
+    const frontFree =
+      L.lift === undefined && !Object.values(portals).some(([s, x]) => s === 0 && Math.abs(x) < 3)
     function mat(color, kind = '', a = 1, b = 1, glow = false, label = '') {
       const key = [color, kind, a, b, glow, label].join()
       if (mats.has(key)) return mats.get(key)
@@ -140,15 +119,8 @@ export function createView(canvas) {
       p.add(l)
       return l
     }
-    scene.add(
-      new T.HemisphereLight(
-        outside ? 0xaccfe4 : 0xd5d9ed,
-        0x977763,
-        r.lit ? (outside ? 0.85 : 0.47) : 0.03,
-      ),
-    )
     if (r.lit) {
-      const keyLight = point(
+      point(
         scene,
         0,
         H - 0.85,
@@ -157,12 +129,6 @@ export function createView(canvas) {
         lobby ? 26 : 12,
         12,
       )
-      keyLight.castShadow = true
-      keyLight.shadow.mapSize.set(256, 256)
-      keyLight.shadow.bias = -0.003
-      keyLight.shadow.normalBias = 0.028
-      keyLight.shadow.camera.near = 0.1
-      keyLight.shadow.camera.far = 14
       if (hall)
         point(scene, 0, 2.5, 5, [0xfaaa57, 0x86a6ab, 0xc18352, 0xf3b564, 0xb69171][style], 8, 7)
     }
@@ -212,18 +178,23 @@ export function createView(canvas) {
     }
     function wall(side) {
       const sideWall = side % 2,
-        L = sideWall ? d : w,
+        spanLength = sideWall ? d : w,
         D = sideWall ? w : d
       const p = group(scene, 0, 0, 0, sides[side])
       const q = group(p, 0, 0, -D / 2)
-      const holes = Object.entries(portals)
-        .filter(([, pos]) => pos[0] === side)
-        .sort((a, b) => a[1][1] - b[1][1])
+      const holes = Object.entries(portals).filter(([, pos]) => pos[0] === side)
+      if (side === 0 && L.lift !== undefined) holes.push(['lift', [0, L.lift]])
+      holes.sort((a, b) => a[1][1] - b[1][1])
       function span(a, b) {
         if (b - a < 0.01) return
         const x = (a + b) / 2,
           wide = b - a
         if (outside) {
+          if (id === 'gate' && side === 0 && a < 0 && b > 0) {
+            span(a, -2)
+            span(2, b)
+            return
+          }
           box(q, x, 0.65, 0, wide, 1.3, 0.14, 0x1c3024)
           for (let j = a + 0.3; j < b; j += 0.5) ball(q, j, 1.1, 0, 0.38, 0.45, 0.39, 0x243727)
           return
@@ -236,11 +207,13 @@ export function createView(canvas) {
         if (wide > 2.6 && sideWall && !service && !guest)
           framed(q, x, 1.95, 0.1, 1.2, 0.74, 'landscape')
       }
-      let from = -L / 2
+      let from = -spanLength / 2
       for (const [target, [, x]] of holes) {
         const frame = group(q, x)
         const state = door(g, id, target)?.state
-        const half = state ? 0.59 : 0.78
+        const isLift = target === 'lift',
+          stair = !isLift && r.floor !== room(g, target).floor
+        const half = isLift ? 1 : state ? 0.59 : 0.78
         span(from, x - half)
         from = x + half
         if (!outside) {
@@ -248,7 +221,21 @@ export function createView(canvas) {
           for (const a of [-1, 1]) box(frame, a * half, 1.2, 0.055, 0.12, 2.4, 0.22, wood)
           box(frame, 0, 2.37, 0.055, half * 2 + 0.12, 0.13, 0.22, wood)
         }
-        if (state && state !== 'open') {
+        if (isLift) {
+          if (!ride) {
+            for (const side of [-1, 1])
+              box(frame, side * 0.49, 1.15, 0.01, 0.97, 2.3, 0.08, 0x414743)
+            for (let j = -6; j <= 6; j++) tube(frame, j * 0.15, 1.14, 0.1, 0.02, 2.25, dark)
+          }
+          plaque(frame, 0, 2.7, 0.21, 'Lift ' + g.lift.floor, 1.06)
+          continue
+        }
+        if (
+          state &&
+          state !== 'open' &&
+          !(active && preview === target) &&
+          !(g.view.peek === id && g.at === target)
+        ) {
           box(frame, 0, 1.15, 0, 1.1, 2.3, 0.1, wood)
           for (const a of [-1, 1])
             for (const y of [0.55, 1.68]) {
@@ -257,27 +244,20 @@ export function createView(canvas) {
             }
           ball(frame, 0.41, 1, 0.16, 0.062, 0.062, 0.068, brass)
           if (state === 'locked') box(frame, 0.41, 0.88, 0.12, 0.045, 0.08, 0.015, brass)
-        } else if (!outside) {
-          // A shallow recess conveys light from the linked room without revealing its contents.
-          const tint = room(g, target).lit ? 0x594537 : 0x090908
-          box(frame, 0, 1.2, -2.3, half * 2, 2.4, 0.1, mat(tint, '', 1, 1, true))
-          for (const a of [-1, 1]) box(frame, a * half, 1.2, -1.15, 0.1, 2.4, 2.3, oak)
-          box(frame, 0, 0, -1.1, 2 * half, 0.05, 2.3, wood)
-          if (room(g, target).floor > r.floor)
-            for (let j = 0; j < 8; j++)
-              box(frame, 0, 0.09 + j * 0.18, -0.2 - j * 0.28, half * 2, 0.18, 0.28, wood)
+        } else if (!visible.has(target) && !stair && !outside) {
+          box(frame, 0, 1.18, -0.1, half * 2, 2.4, 0.08, 0x0c0a08)
         }
         const number = /^\d/.test(target)
         plaque(
           frame,
           0,
-          outside ? 1.65 : number && state !== 'open' ? 1.6 : 2.57,
+          outside ? 2.46 : number && state !== 'open' ? 1.6 : 2.57,
           0.16,
           number ? target : name(g, target),
           number ? 0.54 : 1.23,
         )
       }
-      span(from, L / 2)
+      span(from, spanLength / 2)
       return q
     }
     floor(
@@ -491,19 +471,12 @@ export function createView(canvas) {
           tube(scene, a * 1.4, H - 0.35, j, 0.15, 0.13, dark).rotation.x = pi / 2
       }
     }
-    if (g.lift?.stops.includes(id)) {
-      const p = group(scene, 0, 0, -d / 2 + 0.27)
-      box(p, 0, 1.32, 0.02, 2.42, 2.64, 0.18, dark)
-      for (const side of [-1, 1]) {
-        box(p, side * 1.1, 1.27, 0.18, 0.15, 2.54, 0.21, brass)
-        box(p, side * 0.51, 1.24, 0.17, 0.99, 2.45, 0.08, 0x414743)
-      }
-      for (let j = -6; j <= 6; j++) tube(p, j * 0.15, 1.24, 0.27, 0.02, 2.43, dark)
-      plaque(p, 0, 2.74, 0.34, 'Lift   ' + g.lift.floor, 1.03)
-      ball(p, 1.33, 1.43, 0.19, 0.065, 0.065, 0.05, shine)
-    }
     // Large fixtures distinguish the service areas even at low resolution.
-    if (id === 'kitchen' || id === 'laundry' || id === 's04' || id === 's00' || id === 's15') {
+    if (
+      frontFree &&
+      !L.stair &&
+      (id === 'kitchen' || id === 's04' || id === 's00' || id === 's15')
+    ) {
       for (const x of [-1.5, 0, 1.5]) {
         const p = group(scene, x, 0, -d / 2 + 0.68)
         box(p, 0, 0.71, 0, 1.44, 1.42, 1.14, 0x999d92, true)
@@ -531,20 +504,10 @@ export function createView(canvas) {
           tube(p, i * 1.01, 0.41, j * 1.42, 0.41, 0.25, dark).rotation.z = pi / 2
       }
       box(p, 0, 0.51, 2.22, 2.23, 0.1, 0.12, brass)
-    } else if (id === 'west' || (id === 'east' && !g.lift)) {
-      for (let j = 0; j < 13; j++) {
-        const y = (j + 1) * 0.2
-        box(scene, 0, y / 2, -0.12 - j * 0.34, 2.85, y, 0.35, wood)
-        box(scene, 0, y, -0.1 - j * 0.34, 2.08, 0.02, 0.35, mat(0xbfa378, 'rug'))
-        for (const a of [-1, 1])
-          tube(scene, a * 1.4, y + 0.45, -0.12 - j * 0.34, 0.035, 0.89, brass)
-      }
-      for (const a of [-1, 1])
-        box(scene, a * 1.4, 2.3, -2.13, 0.094, 0.115, 4.9, oak).rotation.x = 0.532
-      plaque(scene, 0, 2.83, -4.22, 'Guest floors', 1.44)
     } else if (
-      ['office', 'luggage', 'linen', 'workshop', 'shed', 's51', 's54', 's25'].includes(id) ||
-      /^p\d[15]/.test(id)
+      frontFree &&
+      (['office', 'luggage', 'linen', 'workshop', 'shed', 's51', 's54', 's25'].includes(id) ||
+        /^p\d[15]/.test(id))
     ) {
       for (let i = -1; i <= 1; i++) {
         const p = group(scene, i * 1.55, 0, -d / 2 + 0.42)
@@ -573,12 +536,12 @@ export function createView(canvas) {
             }
         }
       }
-    } else if (r.type === 'attic') {
+    } else if (r.type === 'attic' && !L.stair) {
       for (const z of [-3, -1, 1, 3])
         for (const a of [-1, 1]) {
           box(scene, a * 2.8, 1.71, z, 0.22, 4.6, 0.22, oak).rotation.z = a * 0.68
         }
-      if (id === 's53') {
+      if (id === 's53' && frontFree) {
         tube(scene, 0, 1.76, -4.2, 1.2, 0.21, brass).rotation.x = pi / 2
         tube(scene, 0, 1.76, -4.08, 1.12, 0.12, cream).rotation.x = pi / 2
         for (let j = 0; j < 12; j++)
@@ -595,7 +558,7 @@ export function createView(canvas) {
         box(scene, 0, 2.1, -3.94, 0.055, 0.79, 0.06, dark)
         box(scene, 0.25, 1.76, -3.93, 0.56, 0.068, 0.06, dark)
       }
-    } else if (service && !g.lift?.stops.includes(id)) {
+    } else if (service && frontFree && !L.stair) {
       if (id === 'boiler' || id === 's12' || id === 's02') {
         for (const a of [-1, 1]) {
           tube(scene, a * 0.98, 1.2, -2.9, 0.72, 2.4, 0x48615d)
@@ -620,14 +583,15 @@ export function createView(canvas) {
       }
     }
     if (outside) {
-      for (let j = 0; j < 42; j++) {
-        const a = j * 2.4,
-          X = Math.sin(a) * (7 + (j % 6)),
-          Z = Math.cos(a) * (7 + (j % 6))
-        tube(scene, X, 2, Z, 0.17, 5, 0x211d19)
-        for (let b = 0; b < 3; b++)
-          mesh(scene, shade, X, 3 + b, Z, 1.65 - b * 0.4, 2.7, 1.65 - b * 0.4, 0x132622)
-      }
+      // The trees border the property, not individual courtyard tiles.
+      if (id === [...visible].find((k) => g.rooms[k].type === 'outside'))
+        for (let j = 0; j < 12; j++) {
+          const sign = L.rotation === 2 ? -1 : 1
+          const X = sign * ((j - 6) * 7 - L.x),
+            Z = sign * (51 + (j % 3) * 2 - L.z)
+          tube(scene, X, 2, Z, 0.17, 5, 0x211d19)
+          mesh(scene, shade, X, 4, Z, 1.7, 4, 1.7, 0x132622)
+        }
       for (let i = 0; i < 72; i++)
         box(
           scene,
@@ -677,10 +641,26 @@ export function createView(canvas) {
         }
       }
     }
-    const hiding = !title && g.hiding
+    const hiding = active && !title && g.hiding
     const pos = camera.position
-    pos.set(0, lobby ? 1.59 : 1.55, hall ? d / 2 - 1.4 : lobby ? 3.36 : d / 2 - 1.12)
-    camera.lookAt(0, lobby ? 0.85 : 1, -1.7)
+    pos.set(
+      0,
+      lobby ? 1.59 : 1.55,
+      hall ? (title ? 6 : 1.5) : lobby ? 3.36 : L.stair ? 0 : Math.min(2.7, d / 2 - 1.12),
+    )
+    // After leaving a bedroom, settle beside its actual door. Walking to the
+    // centre of the hall first would force an extra U-turn on the way out.
+    const entry = portals[g.previous]
+    if (active && !title && entry) {
+      const [side, offset] = entry
+      if (hall && side % 2) pos.z = (side === 1 ? offset : -offset) - 0.85
+      if (side === 0 && ['dining', 'yard', 'kitchen'].includes(id)) pos.z = -d / 2 + 1.35
+    }
+    camera.lookAt(
+      0,
+      lobby ? 0.85 : L.stair ? 1.28 : 1,
+      hall || pos.z < 0 ? pos.z - 5 : L.stair ? -5 : -1.7,
+    )
     if (hall) {
       for (const z of [-5.8, -2.25, 2.25, 5.8]) {
         for (const side of [-1, 1]) {
@@ -691,7 +671,7 @@ export function createView(canvas) {
       }
     }
     if (!title && v.turn && !v.door) {
-      pos.set(0, 1.52, lobby && v.turn === 2 ? 3.2 : 0.2)
+      pos.y = 1.52
       camera.rotation.set(-0.08, sides[v.turn], 0, 'YXZ')
     }
     if (!title && v.door && portals[v.door]) {
@@ -731,7 +711,17 @@ export function createView(canvas) {
         camera.lookAt(0, 0.86, -2)
       }
     }
-    if (showKeeper) {
+    if (preview && portals[preview]) {
+      const [s, x] = portals[preview],
+        yaw = sides[s],
+        half = (s % 2 ? w : d) / 2
+      pos.set(x, 1.55, -half + 0.17).applyAxisAngle(new T.Vector3(0, 1, 0), yaw)
+      camera.rotation.set(-0.08, yaw, 0, 'YXZ')
+    }
+    if (
+      showKeeper ||
+      (!active && !title && g.view.peek === id && g.keeper.at === id && (g.light || r.lit))
+    ) {
       if (!hiding) {
         pos.set(0, 1.56, lobby ? 1.02 : d / 2 - 1)
         camera.lookAt(0, 1.46, -1)
@@ -741,6 +731,13 @@ export function createView(canvas) {
       dir.normalize()
       const place = pos.clone().addScaledVector(dir, g.threat ? 1.36 : 2.6)
       const p = group(scene, place.x, 0, place.z, Math.atan2(-dir.x, -dir.z))
+      if (!active && portals[g.at]) {
+        const [s, x] = portals[g.at]
+        p.position
+          .set(x, 0, -(s % 2 ? w : d) / 2 + 2)
+          .applyAxisAngle(new T.Vector3(0, 1, 0), sides[s])
+        p.rotation.y = sides[s] + pi
+      }
       const coat = 0x232827,
         skin = 0x85664f
       shadow(p, 0, 0, 1.5, 1)
@@ -764,24 +761,286 @@ export function createView(canvas) {
       for (let j = 0; j < 5; j++) ball(p, 0, 1.44 - j * 0.15, 0.175, 0.018, 0.018, 0.018, brass)
       point(p, 0.58, 1.42, 0.53, 0xe1ae7b, 0.62, 1.9)
     }
-    if (g.light && !title) {
-      const spot = new T.SpotLight(0xfff2d6, 22, 15, 0.48, 0.67, 1.5)
-      spot.position.copy(pos)
-      spot.target.position.copy(pos).add(camera.getWorldDirection(new T.Vector3()))
-      scene.add(spot, spot.target)
+
+    if (active) {
+      const position = worldPoint(r, ...camera.position.toArray())
+      const e = new T.Euler().setFromQuaternion(camera.quaternion, 'YXZ')
+      return { id, position, yaw: e.y + sides[L.rotation], pitch: e.x }
     }
-    renderer.render(scene, camera)
-    // Retain shaders between turns, but bound texture and material use on long runs.
-    if (mats.size > 270 || textures.size > 125) {
+  }
+  // The switchback towers sit outside the north wall. Each flight has
+  // its own thin treads, leaving headroom for the flight one floor below.
+  function structure() {
+    const p = new T.Group()
+    building.add(p)
+    function slab(x, y, z, w, h, d, color) {
+      if (!mats.has(color)) mats.set(color, new T.MeshLambertMaterial({ color }))
+      const part = new T.Mesh(cube, mats.get(color))
+      part.position.set(x, y, z)
+      part.scale.set(w, h, d)
+      p.add(part)
+      return part
+    }
+    return { p, slab }
+  }
+  function tower(x, f) {
+    const { p, slab } = structure()
+    p.position.set(x, f * rise, -8)
+    const half = rise / 2
+    for (const sign of [-1, 1]) {
+      slab(sign * 1.93, half, -2.81, 0.14, rise, 5.62, 0x70634b)
+      for (let i = 0; i < 12; i++) {
+        const h = ((sign === -1 ? i + 1 : 24 - i) * rise) / 24
+        slab(sign * 0.92, h - 0.099, -0.15 - i * 0.3, 1.81, 0.198, 0.306, oak)
+        slab(sign * 0.92, h + 0.006, -0.15 - i * 0.3, 1.23, 0.014, 0.301, 0x612421)
+        slab(sign * 0.09, h + 0.45, -0.15 - i * 0.3, 0.035, 0.9, 0.035, brass)
+      }
+      slab(
+        sign * 0.09,
+        0.99 + (sign < 0 ? 0 : half) + half / 2,
+        -1.8,
+        0.085,
+        0.09,
+        Math.hypot(half, 3.6),
+        brass,
+      ).rotation.x = -sign * Math.atan2(half, 3.6)
+    }
+    slab(0, half, -5.65, 4, rise, 0.14, 0x655641)
+    slab(0, half - 0.08, -4.6, 3.83, 0.16, 2, oak)
+    slab(0, half + 0.7, -0.09, 0.22, rise + 1.4, 0.16, dark)
+    slab(0, rise - 0.49, -0.01, 3.83, 0.98, 0.12, oak)
+    if (f === 0) {
+      slab(0, 0, -2.8, 4, 0.16, 5.6, dark)
+      slab(0.92, 0.52, 0, 1.78, 1.04, 0.1, oak)
+    }
+    if (f === 5) {
+      slab(0, rise + 3.4, -2.8, 4, 0.15, 5.6, 0x70634b)
+      for (const s of [-1, 1]) slab(s * 1.93, rise + 1.65, -2.81, 0.14, 3.4, 5.62, 0x70634b)
+      slab(0, rise + 1.7, -5.65, 4, 3.4, 0.14, 0x655641)
+      slab(-0.92, rise + 0.52, 0, 1.78, 1.04, 0.1, oak)
+    }
+    const bulb = new T.PointLight(0xffcb86, 9, 7, 1.7)
+    bulb.position.set(0, half + 1.94, -4.68)
+    p.add(bulb)
+    slab(0, half + 1.91, -5.47, 0.75, 0.17, 0.27, cream)
+  }
+  function lift() {
+    const { p, slab } = structure()
+    p.position.set(liftX, 0, -9.2)
+    slab(0, -0.06, 0, 2.4, 0.12, 2.45, 0x493c35)
+    slab(0, 2.47, 0, 2.4, 0.1, 2.45, oak)
+    slab(0, 1.2, -1.18, 2.4, 2.5, 0.1, 0x493c35)
+    for (const s of [-1, 1]) {
+      slab(s * 1.15, 1.2, 0, 0.1, 2.4, 2.4, 0x635641)
+      slab(s * 1.07, 0.94, 0, 0.05, 0.06, 2.4, brass)
+    }
+    for (let i = -5; i <= 5; i++) slab(i * 0.2, 1.22, -1.09, 0.03, 2.42, 0.05, brass)
+    const bulb = new T.PointLight(0xffe1ad, 3, 3)
+    bulb.position.set(0, 2, 0)
+    p.add(bulb)
+    const doors = [-1, 1].map((s) => slab(s * 0.55, 1.19, 1.09, 1.1, 2.38, 0.08, 0x424440))
+    return (y, closed) => {
+      p.position.y = y
+      doors.forEach((o, i) => {
+        o.scale.x = 1.1 * closed
+        o.position.x = (i ? 1 : -1) * (1.1 - o.scale.x / 2)
+      })
+    }
+  }
+
+  // Combine repeated trim, treads, balusters and furniture per room. Limit
+  // active lights independently of the number of connected doors.
+  function batch() {
+    const sources = []
+    building.updateMatrixWorld(true)
+    for (const root of [...building.children]) {
+      const buckets = new Map()
+      root.traverse((o) => {
+        if (o.isPointLight) {
+          sources.push({
+            p: o.getWorldPosition(new T.Vector3()),
+            color: o.color,
+            intensity: o.intensity,
+            range: o.distance,
+          })
+        }
+        if (!o.isMesh) return
+        const key = o.material.id + ':' + o.geometry.id
+        if (!buckets.has(key)) buckets.set(key, [])
+        buckets.get(key).push(o)
+      })
+      building.remove(root)
+      for (const nodes of buckets.values()) {
+        const first = nodes[0]
+        if (nodes.length === 1) {
+          const m = new T.Mesh(first.geometry, first.material)
+          m.matrix.copy(first.matrixWorld)
+          m.matrixAutoUpdate = false
+          building.add(m)
+        } else {
+          const instances = new T.InstancedMesh(first.geometry, first.material, nodes.length)
+          nodes.forEach((node, i) => instances.setMatrixAt(i, node.matrixWorld))
+          temporary.push(instances)
+          building.add(instances)
+        }
+      }
+    }
+    const slots = Array.from({ length: 5 }, () => {
+      const l = new T.PointLight(0xffffff, 0, 10, 1.7)
+      building.add(l)
+      return l
+    })
+    return () => {
+      for (const l of sources) l.score = l.intensity / (2 + l.p.distanceToSquared(lens.position))
+      sources.sort((a, b) => b.score - a.score)
+      slots.forEach((slot, i) => {
+        const l = sources[i]
+        if (!l) {
+          slot.intensity = 0
+          return
+        }
+        slot.position.copy(l.p)
+        slot.color.copy(l.color)
+        slot.intensity = l.intensity
+        slot.distance = l.range
+      })
+    }
+  }
+  let last = null,
+    request = 0
+
+  const angle = (a, b) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)))
+  function draw(g, title = false, animated = true, done = () => {}) {
+    cancelAnimationFrame(request)
+    const id = title ? 'h23' : g.at,
+      r = room(g, id),
+      v = title ? { turn: 0 } : g.view
+    const prev = title || !animated ? null : last
+    const moving = prev && prev.id !== id
+    const riding = moving && viaLift(g, prev.id, id)
+    const preview = v.peek && !g.threat
+    const black =
+      !title &&
+      (g.outcome === 'dead' || v.closed || (!room(g, preview || id).lit && !g.light && !g.threat))
+    const mask = black
+      ? 'black'
+      : preview
+        ? 'peek'
+        : g.hiding === 'bed'
+          ? 'bed'
+          : g.hiding
+            ? 'slit'
+            : ''
+    const visible = new Set([id])
+    if (moving) visible.add(prev.id)
+    if (preview) visible.add(preview)
+    for (const source of [...visible]) {
+      for (const next of room(g, source).links) {
+        const d = door(g, source, next)
+        if (!d || d.state === 'open') visible.add(next)
+      }
+    }
+    const key = JSON.stringify([
+      g.seed,
+      title,
+      id,
+      v,
+      g.hiding,
+      g.gate,
+      g.light,
+      g.threat,
+      g.outcome,
+      g.lift.floor,
+      [...visible].map((x) => {
+        const a = room(g, x)
+        return [
+          x,
+          a.lit,
+          a.loose,
+          a.objects.map((o) => [o.open, o.open && o.stash]),
+          a.links.map((j) => door(g, x, j)?.state),
+          x === g.keeper.at,
+        ]
+      }),
+    ])
+    if (key === lastKey && !moving && animated) {
+      done()
+      return
+    }
+    lastKey = key
+    building.clear()
+    for (const obj of temporary) obj.dispose()
+    temporary.length = 0
+    if (mats.size > 350 || textures.size > 150) {
       for (const m of mats.values()) m.dispose()
       for (const tex of [...clones, ...textures.values()]) tex.dispose()
-      clones.length = 0
-      textures.clear()
       mats.clear()
+      textures.clear()
+      clones.length = 0
     }
-    scene.traverse((node) => {
-      if (node.shadow) node.shadow.dispose()
-    })
+    const outside = r.type === 'outside'
+    building.background = new T.Color(outside ? 0x15232e : 0x080908)
+    building.fog = new T.FogExp2(outside ? 0x12232b : 0x0e1010, 0.061)
+    const target = build(g, id, true, visible, riding, title)
+    const towers = new Set()
+    for (const x of visible) {
+      if (x !== id) build(g, x, false, visible, riding && x === prev.id)
+      const a = room(g, x)
+      if (a.layout.stair)
+        for (const f of [a.floor - 1, a.floor]) {
+          const tag = a.layout.stair + ':' + f
+          if (f >= 0 && f < 6 && !towers.has(tag)) {
+            tower(a.layout.stair, f)
+            towers.add(tag)
+          }
+        }
+    }
+    const lights = batch()
+    const ride = riding ? lift() : null
+    building.add(
+      new T.HemisphereLight(
+        outside ? 0xaccfe4 : 0xd5d9ed,
+        0x977763,
+        r.lit ? (outside ? 0.85 : 0.49) : 0.03,
+      ),
+    )
+    const spot = new T.SpotLight(0xfff2d6, g.light ? 22 : 0, 15, 0.48, 0.67, 1.5)
+    building.add(spot, spot.target)
+    const start = prev || target
+    const path = track(travel(g, start.id, id, start.position, target.position))
+    const pose = motion(g, start, target)
+    const duration =
+      !prev || black
+        ? 0
+        : riding
+          ? 2450
+          : moving
+            ? Math.min(2350, 700 + path.length * 63)
+            : Math.min(700, 260 + path.length * 83 + angle(start.yaw, target.yaw) * 65)
+    let began
+    canvas.parentElement.dataset.mask = ''
+    function frame(now) {
+      began ??= now
+      const t = duration ? Math.max(0, Math.min(1, (now - began) / duration)) : 1
+      const { position, yaw, pitch, liftY, closed } = pose(t)
+      lens.position.fromArray(position)
+      if (ride) ride(liftY, closed)
+      lens.rotation.set(pitch, yaw, 0, 'YXZ')
+      lights()
+      spot.position.copy(lens.position)
+      spot.target.position.copy(lens.position).add(lens.getWorldDirection(new T.Vector3()))
+      if (black) {
+        renderer.setClearColor(0)
+        renderer.clear()
+      } else renderer.render(building, lens)
+      if (t < 1) request = requestAnimationFrame(frame)
+      else {
+        last = title ? null : target
+        canvas.parentElement.dataset.mask = mask
+        done()
+      }
+    }
+    frame(performance.now())
   }
   return draw
 }

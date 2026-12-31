@@ -1,3 +1,4 @@
+import { arrange } from './plan.js?v=3'
 // All mutable state, including the random stream, lives in the save.
 export function random(g) {
   g.rng = (Math.imul(1664525, g.rng) + 1013904223) >>> 0
@@ -43,7 +44,7 @@ export const list = (words) => new Intl.ListFormat('en', { type: 'conjunction' }
 
 export function generate(seed) {
   const g = {
-    version: 2,
+    version: 3,
     seed,
     rng: seed >>> 0,
     time: 0,
@@ -83,11 +84,6 @@ export function generate(seed) {
         .split('|')
         .map((label) => ({ label, open: false, searched: false, stash: [], note: '' })),
     }
-  }
-  function link(a, b, state) {
-    room(g, a).links.push(b)
-    room(g, b).links.push(a)
-    if (state) g.doors[edge(a, b)] = { state }
   }
   add(
     'lobby',
@@ -206,24 +202,6 @@ export function generate(seed) {
     'sheets',
     pick(g, [2, 3]),
   )
-  link('lobby', 'office', 'closed')
-  link('lobby', 'west')
-  link('lobby', 'dining')
-  link('lobby', 'east')
-  link('luggage', pick(g, ['west', 'east', 'lobby']), 'closed')
-  link('dining', 'kitchen')
-  link('kitchen', 'east', 'closed')
-  link('dining', 'yard', 'closed')
-  link('yard', 'gate')
-  link('yard', 'shed', 'closed')
-  link('garage', 'gate')
-  link('garage', pick(g, ['kitchen', 'workshop']), 'closed')
-  link('east', 'basement')
-  link('basement', 'laundry')
-  link('basement', 'boiler')
-  link('workshop', pick(g, ['laundry', 'boiler']))
-  link('workshop', 'basement', 'closed')
-  link('laundry', 'west', 'closed')
   const details = [
     'A ring of tea has dried on the windowsill.',
     'A wall clock lies face down on the carpet.',
@@ -266,13 +244,6 @@ export function generate(seed) {
       'trolley',
       f,
     )
-    link(f === 2 ? 'west' : 'w' + (f - 1), w)
-    link(f === 2 ? 'east' : 'e' + (f - 1), e)
-    link(w, m)
-    link(m, e)
-    if (room(g, 'linen').floor === f) link('linen', pick(g, [w, m, e]), 'closed')
-    const left = pick(g, [1, 2]),
-      right = pick(g, [4, 5])
     for (let i = 1; i <= 6; i++) {
       const id = String(f * 100 + i)
       const detail = pick(g, details)
@@ -284,13 +255,12 @@ export function generate(seed) {
         'wardrobe',
         f,
       )
-      link(i <= left ? w : i <= right ? m : e, id, 'locked')
     }
     // A second corridor loops around the stair cores on each floor.
-    const halls = []
+
     for (let j = 0; j < 7; j++) {
       const id = 'h' + f + j
-      halls.push(id)
+
       const first = f * 100 + 7 + 4 * j
       add(
         id,
@@ -304,7 +274,6 @@ export function generate(seed) {
         'trolley',
         f,
       )
-      link(j ? halls[j - 1] : w, id)
       for (let n = first; n <= Math.min(first + 3, f * 100 + 32); n++) {
         const type = pick(g, ['double', 'twin', 'suite'])
         add(
@@ -323,10 +292,8 @@ export function generate(seed) {
           f,
         )
         room(g, n).type = type
-        link(id, String(n), 'locked')
       }
     }
-    link(halls[6], e)
     for (const [j, label, desc, contents, cover] of [
       [
         1,
@@ -338,7 +305,7 @@ export function generate(seed) {
       [
         3,
         'Service passage',
-        'A shortcut to the central gallery runs behind the wallpaper.',
+        'A shortcut to the reading lounge runs behind the wallpaper.',
         'locker|toolbox',
         'pipes',
       ],
@@ -352,16 +319,12 @@ export function generate(seed) {
     ]) {
       const id = 'p' + f + j
       add(id, label + ' ' + f, desc, contents, cover, f)
-      link(halls[j], id, 'closed')
-      if (j === 3) link(id, m, 'closed')
     }
   }
 
-  // Each service circuit has two entrances. Cross links vary by seed.
+  // The floor plan connects these service areas and outdoor paths.
   const circuits = [
     [
-      'basement',
-      'laundry',
       0,
       'utility',
       [
@@ -374,8 +337,6 @@ export function generate(seed) {
       ],
     ],
     [
-      'workshop',
-      'boiler',
       0,
       'utility',
       [
@@ -388,8 +349,6 @@ export function generate(seed) {
       ],
     ],
     [
-      'dining',
-      'office',
       1,
       'lounge',
       [
@@ -402,8 +361,6 @@ export function generate(seed) {
       ],
     ],
     [
-      'yard',
-      'shed',
       1,
       'outside',
       [
@@ -416,8 +373,6 @@ export function generate(seed) {
       ],
     ],
     [
-      'garage',
-      'yard',
       1,
       'outside',
       [
@@ -430,8 +385,6 @@ export function generate(seed) {
       ],
     ],
     [
-      'w5',
-      'e5',
       6,
       'attic',
       [
@@ -440,12 +393,11 @@ export function generate(seed) {
         'Rafter walk|The timber bows under your weight.',
         'Clock chamber|The mechanism is missing a tooth.',
         'Prop store|A costume has been left hanging inside out.',
-        'East loft|A ladder leads down to the fifth floor.',
+        'East loft|A staircase leads down to the fifth floor.',
       ],
     ],
   ]
-  circuits.forEach(([start, end, f, type, places], i) => {
-    let last = start
+  circuits.forEach(([f, type, places], i) => {
     const [stuff, cover] = {
       utility: ['toolbox|locker', 'pipes'],
       outside: ['bench|planter', 'hedge'],
@@ -457,16 +409,8 @@ export function generate(seed) {
         [label, desc] = data.split('|')
       add(id, label, desc, stuff, cover, f)
       room(g, id).type = type
-      link(last, id, j === 0 && type !== 'outside' ? 'closed' : undefined)
-      last = id
     })
-    link(last, end, type === 'outside' ? undefined : 'closed')
   })
-  for (const [a, b] of [
-    [0, 1],
-    [3, 4],
-  ])
-    link('s' + a + pick(g, [1, 2]), 's' + b + pick(g, [3, 4]))
   g.lift = { floor: 1, stops: ['basement', 'east', 'p23', 'p33', 'p43', 'p53'] }
   for (const id of g.lift.stops)
     room(g, id).text +=
@@ -526,14 +470,14 @@ export function generate(seed) {
 }
 
 // Coordinates are room-local metres. Derive decoration independently of AI RNG.
-// Also supports old runs without changing their graph or their item locations.
+// Furnishing also upgrades earlier runs while keeping their item locations.
 export function furnish(g) {
   g.view = { turn: 0 }
   for (const [id, r] of Object.entries(g.rooms)) {
     const decor = { rng: g.seed }
     for (const ch of id) decor.rng = Math.imul(decor.rng ^ ch.charCodeAt(0), 16777619) >>> 0
     const roll = () => random(decor)
-    const type = (r.type ||= /^\d/.test(id)
+    r.type ||= /^\d/.test(id)
       ? 'double'
       : /^h\d|^[mew]\d/.test(id)
         ? 'hall'
@@ -541,67 +485,42 @@ export function furnish(g) {
           ? 'outside'
           : r.floor === 0
             ? 'utility'
-            : id)
-    const hall = type === 'hall'
-    const guest = /^\d/.test(id)
-    const width = hall ? 3.6 : guest ? (type === 'suite' ? 8 : 6.6) : type === 'lobby' ? 10 : 8
-    const length = hall ? 15 : guest ? 6.8 + roll() : type === 'lobby' ? 11 : 9
-    const flip = roll() < 0.5 ? -1 : 1
-    const placements = guest
-      ? [
-          [flip * (type === 'twin' ? 1.99 : 1.42), -length / 2 + 1, 0],
-          [-flip * (width / 2 - 0.52), -0.65, flip * 1.57],
-          [flip * (width / 2 - 0.52), 1.5, -flip * 1.57],
-        ]
-      : hall
-        ? [
-            [-1.47, 0, 1.57],
-            [1.47, 0, -1.57],
-          ]
-        : type === 'lobby'
-          ? [
-              [0, 1.8, Math.PI],
-              [-4.75, 0.25, 1.57],
-            ]
-          : [
-              [-width / 2 + 0.58, 0, 1.57],
-              [width / 2 - 0.58, 0, -1.57],
-            ]
-    r.objects.forEach((o, i) => (o.pos = placements[i]))
-    // side 0 faces ahead, then right, behind and left. Keep doorways clear of props.
-    const positions = guest
-      ? [[2, 0]]
-      : hall
-        ? [
-            [0, 0],
-            [2, 0],
-            [1, -4],
-            [3, 4],
-            [1, 4],
-            [3, -4],
-            [1, 2],
-            [3, -2],
-          ]
-        : [
-            [3, -2.4],
-            [1, 2.4],
-            [3, 2.4],
-            [1, -2.4],
-            [2, 0],
-            [0, 2],
-            [0, -2],
-            [2, 2],
-          ]
-    const order = hall
-      ? [...r.links.filter((x) => !/^\d/.test(x)), ...r.links.filter((x) => /^\d/.test(x))]
-      : r.links
-    r.layout = {
-      width,
-      length,
-      flip,
-      style: Math.floor(roll() * 5),
-      portals: Object.fromEntries(order.map((x, i) => [x, positions[i]])),
-    }
+            : id
+    // Keep the original decorative random sequence for existing rooms.
+    if (/^\d/.test(id)) roll()
+    r.layout = { flip: roll() < 0.5 ? -1 : 1, style: Math.floor(roll() * 5) }
   }
+  return arrange(g)
+}
+
+// Preserve discovered objects, dropped items, the keeper and the active run.
+// The first release lacked the extra rooms. Populate those with empty furniture.
+export function migrate(g) {
+  if (g.version === 3) return g
+  if (g.version === 1) {
+    const expanded = generate(g.seed)
+    for (const [id, r] of Object.entries(expanded.rooms))
+      if (!g.rooms[id]) {
+        for (const o of r.objects) {
+          o.stash = []
+          o.note = ''
+        }
+        g.rooms[id] = r
+      }
+    g.lift = expanded.lift
+  }
+  g.previous = null
+  g.keeper.to = null
+  g.keeper.last = null
+  g.focus = ''
+  furnish(g)
+  for (const [id, memory] of Object.entries(g.seen)) {
+    memory.doors = Object.fromEntries(g.rooms[id].links.map((x) => [x, door(g, id, x)?.state]))
+  }
+  g.log.push({
+    kind: 'aside',
+    text: 'The floor plan has changed. Type “look” for the current exits or “route to” followed by a destination for directions.',
+  })
+  g.log = g.log.slice(-300)
   return g
 }
