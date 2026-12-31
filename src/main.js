@@ -1,3 +1,4 @@
+import { furnish } from './world.js'
 import { start, command } from './game.js'
 
 const $ = (id) => document.getElementById(id)
@@ -7,6 +8,27 @@ const slot = 'hideaway:run:1'
 let game,
   history = [],
   cursor = 0
+const frame = $('frame'),
+  titleScene = start(619)
+let paint
+function refresh() {
+  const title = $('play').hidden
+  if (!paint || $('visual').value === 'text') {
+    frame.hidden = true
+    return
+  }
+  try {
+    frame.hidden = false
+    frame.className = title ? 'cover' : ''
+    const parent = title ? $('menu') : $('play')
+    if (frame.parentElement !== parent) parent.prepend(frame)
+    paint(title ? titleScene : game, title)
+  } catch (error) {
+    console.warn('3D unavailable', error)
+    frame.hidden = true
+    paint = null
+  }
+}
 function read(key) {
   try {
     return JSON.parse(localStorage.getItem(key))
@@ -24,6 +46,7 @@ function write(key, value) {
   }
 }
 function applySettings(s) {
+  $('visual').value = s.visual || '3d'
   $('size').value = s.size
   $('type').value = s.type
   $('seed').value = s.seed
@@ -36,8 +59,14 @@ function applySettings(s) {
 applySettings(read('hideaway:settings') || { size: '17', type: 'serif', seed: '' })
 $('settings').onclick = () => $('options').showModal()
 $('options').onclose = () => {
-  const options = { size: $('size').value, type: $('type').value, seed: $('seed').value }
+  const options = {
+    visual: $('visual').value,
+    size: $('size').value,
+    type: $('type').value,
+    seed: $('seed').value,
+  }
   applySettings(options)
+  refresh()
   write('hideaway:settings', options)
 }
 function menu() {
@@ -45,8 +74,10 @@ function menu() {
   $('menu').hidden = false
   $('play').hidden = true
   $('continue').disabled = !game || !!game.outcome
+  refresh()
 }
 function render(entries) {
+  refresh()
   for (const { kind, text } of entries) {
     const p = document.createElement('p')
     p.className = kind
@@ -120,6 +151,20 @@ function resize() {
 window.visualViewport?.addEventListener('resize', resize)
 window.visualViewport?.addEventListener('scroll', resize)
 game = read(slot)
-if (game?.version !== 1 || !game.rooms?.[game.at] || !Array.isArray(game.log)) game = null
+if (![1, 2].includes(game?.version) || !game.rooms?.[game.at] || !Array.isArray(game.log))
+  game = null
+if (game && !game.view) furnish(game)
 resize()
 menu()
+import('./view.js')
+  .then(({ createView }) => {
+    paint = createView($('scene'))
+    refresh()
+    log.scrollTop = log.scrollHeight
+  })
+  .catch((e) => console.warn('Text-only mode', e))
+$('scene').addEventListener('webglcontextlost', (e) => {
+  e.preventDefault()
+  frame.hidden = true
+})
+$('scene').addEventListener('webglcontextrestored', () => location.reload())

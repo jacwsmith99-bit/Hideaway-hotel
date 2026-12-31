@@ -1,7 +1,9 @@
-import { generate, door, room, name, items, list } from './world.js'
+import { generate, door, room, name, items, list, route } from './world.js'
 import { tick, audible, noise, encounter, breakAway } from './keeper.js'
 
-const help = `Try “look”, “go to office”, “search desk”, “take fuse”, “listen”, “peek”, “hide”, “come out”, “wait 20”, or “run back”. You can use room numbers, too.
+const help = `Look left, right, behind or ahead. The service lift runs from the basement and East stairs to each upper service passage. Try “examine desk”, “peek office”, “close eyes” or “route to 312” for directions.
+
+Try “look”, “go to office”, “search desk”, “take fuse”, “listen”, “peek”, “hide”, “come out”, “wait 20”, or “run back”. You can use room numbers, too.
 
 Try “read register”, “call 205”, “ring bell”, “turn off lights”, “walk quietly”, “close door”, “search room”, “take all” or “escape”. Join actions with commas or “then”.
 
@@ -161,6 +163,8 @@ function destination(g, q) {
     courtyard: 'yard',
   }
   q = Object.hasOwn(alias, q) ? alias[q] : q
+  const exact = ids.find((x) => x === q || clean(name(g, x)) === q)
+  if (exact) return exact
   const options = ids.filter((x) => x === q || matches(name(g, x), q))
   return options.length === 1 ? options[0] : null
 }
@@ -227,6 +231,55 @@ function finish(g) {
 function action(g, c) {
   const r = room(g)
   const act = (seconds, volume, apply, extra = {}) => ({ seconds, volume, apply, ...extra })
+  if (/^(route|directions|path|how do i get) (to )?/.test(c)) {
+    const q = c.replace(/^(route|directions|path|how do i get) (to )?/, '')
+    const ids = Object.keys(g.rooms)
+    const options = ids.filter((id) => matches(name(g, id), q))
+    const target =
+      ids.find((id) => id === q || clean(name(g, id)) === q) ||
+      (options.length === 1 ? options[0] : null)
+    if (!target) return 'Which location? Try “route to 307” or “route to side gate”.'
+    const steps = []
+    for (let from = g.at; from !== target;) {
+      from = route(g, from, target).first
+      if (!from) return 'No route found.'
+      steps.push(name(g, from))
+    }
+    return {
+      free: true,
+      text: steps.length ? 'Hotel directory — ' + steps.join(' → ') : 'You’re here.',
+    }
+  }
+  if (/^(open|close) eyes$/.test(c))
+    return act(1, 0, () => {
+      g.view.closed = c.startsWith('close')
+      return g.view.closed ? 'You close your eyes.' : 'You open your eyes.'
+    })
+  const turn = c.match(
+    /^(?:look|turn|face)(?: to)? (left|right|back|behind(?: me)?|around|ahead|forward|straight ahead)$/,
+  )
+  if (turn && !g.hiding && c !== 'look around') {
+    return act(1, 0, () => {
+      const dir = turn[1]
+      const side = /ahead|forward/.test(dir)
+        ? 0
+        : (g.view.turn + (dir === 'left' ? 3 : dir === 'right' ? 1 : 2)) % 4
+      g.view = { turn: side }
+      if (dark(g)) return 'There’s too little light to see.'
+      const visible = r.links.filter((x) => r.layout.portals[x][0] === side).map((x) => name(g, x))
+      const props = r.objects
+        .filter((o) => {
+          const [x, z] = o.pos
+          return (Math.abs(x) > Math.abs(z) ? (x > 0 ? 1 : 3) : z > 0 ? 2 : 0) === side
+        })
+        .map((o) => o.label)
+      return line([
+        'You look ' + dir.replace('behind me', 'behind you') + '.',
+        visible.length && 'Facing ' + list(visible) + '.',
+        props.length && 'You see the ' + list(props) + '.',
+      ])
+    })
+  }
   if (g.threat && c === 'escape') c = 'flee'
   if (free.test(c)) return { text: info(g, c), free: true }
   if (/^(listen|hear)\b/.test(c))
@@ -241,6 +294,7 @@ function action(g, c) {
   ) {
     if (!g.hiding) return 'You’re already in the open.'
     return act(2, 0, () => {
+      if (g.hiding === 'wardrobe') objects(g).find((o) => o.label === 'wardrobe').open = true
       g.hiding = ''
       return encounter(g) || 'You step out.'
     })
@@ -264,6 +318,7 @@ function action(g, c) {
       3,
       0,
       () => {
+        g.view = { turn: 0, peek: target }
         const k = g.keeper
         if (!room(g, target).lit && !g.light) return 'There isn’t enough light to tell.'
         if (k.at === target)
@@ -276,8 +331,33 @@ function action(g, c) {
     )
   }
   if (/^(look|look around|l|look behind me|examine room|inspect room)$/.test(c))
-    return act(1, 0, () => describe(g, true))
+    return act(1, 0, () => {
+      g.view = { turn: 0 }
+      return describe(g, true)
+    })
   if (g.hiding) return 'You’re still hidden. You can peek, listen, wait or come out.'
+  if (/^(?:(?:ride|take|use|call|enter) )?(?:service )?(?:elevator|lift)\b/.test(c)) {
+    if (!g.lift?.stops.includes(g.at))
+      return 'The service lift stops at the basement, East stairs and each upper service passage.'
+    const floor = Number(c.match(/\d+/)?.[0])
+    const target = g.lift.stops[floor]
+    if (!target) return 'Choose a floor from 0 to 5. Try “ride lift to 3”.'
+    if (g.at === target) return 'You’re already on that floor.'
+    const cost = 5 + Math.abs(g.lift.floor - r.floor) * 3 + Math.abs(r.floor - floor) * 3
+    return act(cost, 5, () => {
+      g.lift.floor = floor
+      g.previous = null
+      g.at = target
+      g.focus = ''
+      g.view = { turn: 0 }
+      noise(g, target, 5)
+      return line([
+        'The cage shudders to a stop. A bell rings on floor ' + floor + '.',
+        describe(g),
+        encounter(g),
+      ])
+    })
+  }
   if (/^(hide|crawl|duck|get inside|get under|climb in)\b/.test(c)) {
     const cover = guest(g.at) && c.includes('bed') ? 'bed' : r.hide
     if (
@@ -287,6 +367,8 @@ function action(g, c) {
     )
       return 'There is cover by the ' + r.hide + '.'
     return act(3, 0, () => {
+      g.view = { turn: 0 }
+      if (cover === 'wardrobe') objects(g).find((o) => o.label === 'wardrobe').open = false
       g.hiding = cover
       return (
         'You hide ' +
@@ -317,7 +399,7 @@ function action(g, c) {
   ) {
     const torch = c.includes('flashlight')
     if (torch && !g.bag.includes('flashlight')) return 'You don’t have a flashlight.'
-    if (!torch && ['gate', 'yard'].includes(g.at)) return 'There’s no switch here.'
+    if (!torch && r.type === 'outside') return 'There’s no switch here.'
     return act(2, 0, () => {
       const on = /\bon\b/.test(c) || (!/\boff\b/.test(c) && !(torch ? g.light : r.lit))
       if (torch) g.light = on
@@ -415,21 +497,24 @@ function action(g, c) {
     }
     if (g.at === 'lobby' && /register|ledger|book/.test(q)) q = 'desk'
     if (q === 'bed' && guest(g.at))
-      return act(3, 0, () => 'You could hide under the bed. There’s nothing else beneath it.')
+      return act(3, 0, () => {
+        g.view = { turn: 0, object: 'bed' }
+        return 'You could hide under the bed. There’s nothing else beneath it.'
+      })
     const obj = objects(g).find((o) => matches(o.label, q))
     if (obj) {
       if (dark(g)) return 'It’s too dark to make that out.'
       if (/^(close|shut)$/.test(verb))
         return act(2, 1, () => {
+          g.view = { turn: 0, object: obj.label }
           obj.open = false
           return 'Closed.'
         })
       if (/lock/.test(verb)) return 'There’s no lock on that.'
-      return act(
-        verb === 'read' ? 3 : 7,
-        1,
-        () => discover(g, obj) || 'Nothing useful in the ' + obj.label + '.',
-      )
+      return act(verb === 'read' ? 3 : 7, 1, () => {
+        g.view = { turn: 0, object: obj.label }
+        return discover(g, obj) || 'Nothing useful in the ' + obj.label + '.'
+      })
     }
     if (/^(open|shut|close|lock|unlock)$/.test(verb)) {
       if (/front|entrance/.test(q)) return 'Bolted from outside. The master key doesn’t fit.'
@@ -446,6 +531,7 @@ function action(g, c) {
       if (verb === 'unlock' && d.state !== 'locked') return 'Already unlocked.'
       if (state === d.state) return 'Already ' + state + '.'
       return act(d.state === 'locked' ? 3 : 2, 1, () => {
+        g.view = { turn: r.layout.portals[id][0], door: id }
         d.state = state
         g.focus = 'door ' + id
         rememberDoor(g, id)
@@ -505,6 +591,7 @@ function action(g, c) {
       }
       g.previous = g.at
       g.at = id
+      g.view = { turn: 0 }
       g.focus = ''
       g.fatigue = fast ? g.fatigue + 1 : Math.max(0, g.fatigue - 1)
       text.push(describe(g), encounter(g))
@@ -518,6 +605,7 @@ function run(g, c) {
   const a = action(g, c)
   if (typeof a === 'string') return { text: a, stop: true }
   if (a.free) return a
+  if (g.view.peek) g.view = { turn: 0 }
   const out = []
   if (g.threat) {
     if (!a.move || !a.fast || g.time < (g.recoveryUntil || 0)) {

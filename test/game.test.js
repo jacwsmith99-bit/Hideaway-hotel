@@ -10,12 +10,12 @@ function quietHotel(seed = 1) {
   g.keeper.next = 1e7
   g.keeper.at = 'offstage'
   // Keep a real location for acoustic propagation, but no active opponent.
-  g.rooms.offstage = { links: [], floor: 1 }
+  g.rooms.offstage = { name: 'Offstage', links: [], floor: 1 }
   g.eventAt = 1e7
   return g
 }
 function visit(g, id) {
-  for (let n = 0; g.at !== id && n < 12; n++) {
+  for (let n = 0; g.at !== id && n < 30; n++) {
     const step = route(g, g.at, id).first
     command(g, 'go to ' + name(g, step))
     assert.equal(g.at, step, last(g))
@@ -26,14 +26,14 @@ function visit(g, id) {
 test('500 seeds have reachable objectives, consistent doors and leads', () => {
   for (let seed = 0; seed < 500; seed++) {
     const g = start(seed)
-    assert.equal(Object.keys(g.rooms).length, 34)
+    assert.equal(Object.keys(g.rooms).length, 232)
     const seen = new Set(['lobby'])
     for (const id of seen)
       for (const next of room(g, id).links) {
         assert.ok(room(g, next).links.includes(id))
         seen.add(next)
       }
-    assert.equal(seen.size, 34)
+    assert.equal(seen.size, 232)
     assert.deepEqual(
       Object.values(g.rooms)
         .flatMap((r) => r.objects.flatMap((o) => o.stash))
@@ -71,7 +71,7 @@ test('an actual unmodified run can be won', () => {
     const g = start(seed)
     command(g, 'read register')
     for (const id of [...Object.values(g.hint), 'gate']) {
-      for (let step = 0; g.at !== id && !g.threat && step < 12; step++)
+      for (let step = 0; g.at !== id && !g.threat && step < 30; step++)
         command(g, name(g, route(g, g.at, id).first))
       if (g.threat) break
       if (id === 'gate') command(g, 'escape')
@@ -212,4 +212,88 @@ test('a warning prevents a queued step into an ambush', () => {
   Object.assign(g.keeper, { at: 'office', mode: 'wait', next: 40 })
   command(g, 'peek office, enter office')
   assert.equal(g.at, 'lobby')
+})
+
+test('every exit and interactive object has a placement, including restored v1 rooms', async () => {
+  const { furnish } = await import('../src/world.js')
+  for (let seed = 0; seed < 12; seed++) {
+    const g = start(seed)
+    for (const r of Object.values(g.rooms)) {
+      assert.deepEqual(Object.keys(r.layout.portals).sort(), [...r.links].sort())
+      const spots = new Set()
+      for (const id of r.links) {
+        const [side, offset] = r.layout.portals[id]
+        assert.ok(Math.abs(offset) + 0.78 <= (side % 2 ? r.layout.length : r.layout.width) / 2)
+        spots.add([side, offset].join())
+      }
+      assert.equal(spots.size, r.links.length)
+      for (const {
+        pos: [x, z, a],
+      } of r.objects)
+        assert.ok(
+          Math.abs(x) < r.layout.width / 2 &&
+            Math.abs(z) < r.layout.length / 2 &&
+            Number.isFinite(a),
+        )
+    }
+    const saved = JSON.parse(JSON.stringify(g))
+    delete saved.view
+    for (const r of Object.values(saved.rooms)) delete r.layout
+    furnish(saved)
+    assert.deepEqual(saved.view, g.view)
+    assert.equal(saved.rng, g.rng)
+    assert.deepEqual(saved.rooms, g.rooms)
+  }
+})
+
+test('directions do not move the player, and every instruction can be typed', () => {
+  const g = quietHotel(194)
+  for (const id of ['532', 's52', 'gate', 's45', 's14', '207', 'p43']) {
+    const time = g.time
+    command(g, 'route to ' + name(g, id))
+    assert.equal(g.time, time)
+    for (const step of last(g).split(' — ')[1].split(' → ')) command(g, step)
+    assert.equal(g.at, id)
+  }
+})
+
+test('camera turns, closeups, hidden views and darkness follow resolved actions', () => {
+  const g = quietHotel()
+  command(g, 'west,up,201,look right')
+  assert.equal(g.view.turn, 1)
+  command(g, 'look behind me')
+  assert.equal(g.view.turn, 3)
+  command(g, 'look left')
+  assert.equal(g.view.turn, 2)
+  command(g, 'examine wardrobe')
+  assert.equal(g.view.object, 'wardrobe')
+  command(g, 'hide inside wardrobe,peek')
+  assert.equal(g.view.peek, '201')
+  command(g, 'come out,close door')
+  assert.equal(g.view.door, 'w2')
+  assert.equal(door(g, '201', 'w2').state, 'closed')
+  command(g, 'peek through peephole')
+  assert.equal(g.view.peek, 'w2')
+  command(g, 'turn off lights')
+  assert.equal(room(g).lit, false)
+  assert.equal(g.view.peek, undefined)
+  command(g, 'close eyes')
+  assert.ok(g.view.closed)
+  command(g, 'open eyes,turn on light,leave')
+  assert.deepEqual(g.view, { turn: 0 })
+})
+
+test('lift connects service passages and rings within earshot at the destination', () => {
+  const g = start(6)
+  g.keeper.at = 'p53'
+  g.keeper.next = 100
+  command(g, 'east, ride lift to 5')
+  assert.equal(g.at, 'p53')
+  assert.equal(g.lift.floor, 5)
+  assert.equal(g.keeper.lead.id, 'p53')
+  assert.ok(g.threat)
+  const safe = quietHotel(3)
+  command(safe, 'east,ride lift to 3, take elevator to 0')
+  assert.equal(safe.at, 'basement')
+  assert.equal(safe.lift.floor, 0)
 })

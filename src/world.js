@@ -43,7 +43,7 @@ export const list = (words) => new Intl.ListFormat('en', { type: 'conjunction' }
 
 export function generate(seed) {
   const g = {
-    version: 1,
+    version: 2,
     seed,
     rng: seed >>> 0,
     time: 0,
@@ -238,7 +238,7 @@ export function generate(seed) {
     'The carpet is dark where a chair used to stand.',
     'Three empty cups stand in the sink.',
   ]
-  for (const f of [2, 3]) {
+  for (const f of [2, 3, 4, 5]) {
     const w = 'w' + f,
       e = 'e' + f,
       m = 'm' + f
@@ -266,8 +266,8 @@ export function generate(seed) {
       'trolley',
       f,
     )
-    link(f === 2 ? 'west' : 'w2', w)
-    link(f === 2 ? 'east' : 'e2', e)
+    link(f === 2 ? 'west' : 'w' + (f - 1), w)
+    link(f === 2 ? 'east' : 'e' + (f - 1), e)
     link(w, m)
     link(m, e)
     if (room(g, 'linen').floor === f) link('linen', pick(g, [w, m, e]), 'closed')
@@ -275,7 +275,7 @@ export function generate(seed) {
       right = pick(g, [4, 5])
     for (let i = 1; i <= 6; i++) {
       const id = String(f * 100 + i)
-      const detail = details.splice(Math.floor(random(g) * details.length), 1)[0]
+      const detail = pick(g, details)
       add(
         id,
         'Room ' + id,
@@ -286,11 +286,208 @@ export function generate(seed) {
       )
       link(i <= left ? w : i <= right ? m : e, id, 'locked')
     }
+    // A second corridor loops around the stair cores on each floor.
+    const halls = []
+    for (let j = 0; j < 7; j++) {
+      const id = 'h' + f + j
+      halls.push(id)
+      const first = f * 100 + 7 + 4 * j
+      add(
+        id,
+        'Wing ' + f + (j + 1),
+        'A faded brass arrow points to rooms ' +
+          first +
+          '–' +
+          Math.min(first + 3, f * 100 + 32) +
+          '. The carpet has worn thin down the middle.',
+        'trolley|waste bin',
+        'trolley',
+        f,
+      )
+      link(j ? halls[j - 1] : w, id)
+      for (let n = first; n <= Math.min(first + 3, f * 100 + 32); n++) {
+        const type = pick(g, ['double', 'twin', 'suite'])
+        add(
+          String(n),
+          'Room ' + n,
+          {
+            double: 'A double bed nearly fills the room.',
+            twin: 'The twin beds have been pulled apart.',
+            suite: 'A wide bed faces a writing alcove.',
+          }[type] +
+            ' ' +
+            pick(g, details) +
+            ' A telephone stands next to the bed.',
+          'bedside drawer|wardrobe|' + pick(g, ['suitcase', 'writing desk', 'trunk', 'cabinet']),
+          'wardrobe',
+          f,
+        )
+        room(g, n).type = type
+        link(id, String(n), 'locked')
+      }
+    }
+    link(halls[6], e)
+    for (const [j, label, desc, contents, cover] of [
+      [
+        1,
+        'Reading lounge',
+        'Paperbacks lean together in the damp.',
+        'bookcase|writing desk',
+        'desk',
+      ],
+      [
+        3,
+        'Service passage',
+        'A shortcut to the central gallery runs behind the wallpaper.',
+        'locker|toolbox',
+        'pipes',
+      ],
+      [
+        5,
+        'Housekeeping',
+        'Someone has been cutting the labels out of the sheets.',
+        'locker|basket',
+        'trolley',
+      ],
+    ]) {
+      const id = 'p' + f + j
+      add(id, label + ' ' + f, desc, contents, cover, f)
+      link(halls[j], id, 'closed')
+      if (j === 3) link(id, m, 'closed')
+    }
   }
+
+  // Each service circuit has two entrances. Cross links vary by seed.
+  const circuits = [
+    [
+      'basement',
+      'laundry',
+      0,
+      'utility',
+      [
+        'Pump hall|One valve is still warm.',
+        'Cistern|A hollow drip comes back twice.',
+        'Filter bay|The filters are black with silt.',
+        'Drying room|Cotton sheets brush the pipes.',
+        'Press room|The rollers are still.',
+        'Soap store|A chemical smell stings your nose.',
+      ],
+    ],
+    [
+      'workshop',
+      'boiler',
+      0,
+      'utility',
+      [
+        'Fuse room|A porcelain breaker lies in pieces.',
+        'Cable tunnel|Canvas cables disappear into the brickwork.',
+        'Generator room|The floor vibrates underfoot.',
+        'Coal store|There are prints in the dust.',
+        'Ash pit|A cold shovel rests against the wall.',
+        'Meter room|Every needle points to zero.',
+      ],
+    ],
+    [
+      'dining',
+      'office',
+      1,
+      'lounge',
+      [
+        'Ballroom|A polished floor reflects the ceiling lights.',
+        'Bandstand|The last song is still on the music stand.',
+        'Green room|Someone has turned the mirror to the wall.',
+        'Cloakroom|Brass hooks carry numbered tickets.',
+        'Card room|The deck is missing all four queens.',
+        'Library|The atlas is open to a blank page.',
+      ],
+    ],
+    [
+      'yard',
+      'shed',
+      1,
+      'outside',
+      [
+        'Rose garden|Bare stems scrape the iron fence.',
+        'Orchard|Rotten apples split beneath your shoes.',
+        'Mill path|Water moves under the stones.',
+        'Footbridge|The rails are slick with moss.',
+        'Pond|A row of hotel windows trembles on the surface.',
+        'Potting yard|Trays of dead seedlings sit in the rain.',
+      ],
+    ],
+    [
+      'garage',
+      'yard',
+      1,
+      'outside',
+      [
+        'Motor court|Rain gathers in two long tyre marks.',
+        'Carriage road|You can just see the lights of the hotel.',
+        'Pine walk|The trees lean over the fence.',
+        'Tennis court|The net has been cut down.',
+        'Pool terrace|A towel hangs from the rail.',
+        'Fountain|The stone basin is full of black leaves.',
+      ],
+    ],
+    [
+      'w5',
+      'e5',
+      6,
+      'attic',
+      [
+        'West loft|Cold air comes through a broken skylight.',
+        'Archive|Guest records go back a hundred years.',
+        'Rafter walk|The timber bows under your weight.',
+        'Clock chamber|The mechanism is missing a tooth.',
+        'Prop store|A costume has been left hanging inside out.',
+        'East loft|A ladder leads down to the fifth floor.',
+      ],
+    ],
+  ]
+  circuits.forEach(([start, end, f, type, places], i) => {
+    let last = start
+    const [stuff, cover] = {
+      utility: ['toolbox|locker', 'pipes'],
+      outside: ['bench|planter', 'hedge'],
+      lounge: ['cabinet|writing desk', 'curtain'],
+      attic: ['trunk|suitcase', 'trunk'],
+    }[type]
+    places.forEach((data, j) => {
+      const id = 's' + i + j,
+        [label, desc] = data.split('|')
+      add(id, label, desc, stuff, cover, f)
+      room(g, id).type = type
+      link(last, id, j === 0 && type !== 'outside' ? 'closed' : undefined)
+      last = id
+    })
+    link(last, end, type === 'outside' ? undefined : 'closed')
+  })
+  for (const [a, b] of [
+    [0, 1],
+    [3, 4],
+  ])
+    link('s' + a + pick(g, [1, 2]), 's' + b + pick(g, [3, 4]))
+  g.lift = { floor: 1, stops: ['basement', 'east', 'p23', 'p33', 'p43', 'p53'] }
+  for (const id of g.lift.stops)
+    room(g, id).text +=
+      ' A service lift serves floors 0–5. The basement is 0, reception is 1. Try “ride lift to 4”.'
+
+  // Distinct key destinations across the wings and service circuits.
+  const guestAt = (f) => String(f * 100 + 7 + Math.floor(random(g) * 26))
+  const circuit = (i) => 's' + i + Math.floor(random(g) * 6)
+  const extra = [
+    [guestAt(4), guestAt(5), circuit(2)],
+    [circuit(1), circuit(0), 'p43'],
+    [guestAt(3), guestAt(5), circuit(5)],
+    [circuit(0), circuit(4), 'p35'],
+    [guestAt(2), guestAt(4), circuit(3)],
+    [guestAt(5), guestAt(3), circuit(5)],
+  ]
   // The register gives broad leads. Signed work slips identify exact containers.
   const used = new Set()
   const slips = ['office', 'luggage', 'kitchen', 'dining', 'basement', 'laundry']
-  for (const [item, options] of Object.entries(items)) {
+  for (const [index, item] of Object.keys(items).entries()) {
+    const options = [...items[item], ...extra[index], ...extra[index]]
     const id = pick(
       g,
       options.filter((x) => !used.has(x)),
@@ -311,6 +508,7 @@ export function generate(seed) {
     Object.entries(g.hint)
       .map(([item, id]) => item + ' — ' + name(g, id))
       .join('\n')
+  room(g, 'lobby').objects[0].note += '\nFor directions, type “route to” and a location.'
   const start = pick(g, ['garage', 'workshop', 'boiler', 'shed', 'w3', 'e3', 'laundry'])
   g.keeper = {
     at: start,
@@ -323,6 +521,87 @@ export function generate(seed) {
     acuity: random(g),
     marks: {},
     last: null,
+  }
+  return furnish(g)
+}
+
+// Coordinates are room-local metres. Derive decoration independently of AI RNG.
+// Also supports old runs without changing their graph or their item locations.
+export function furnish(g) {
+  g.view = { turn: 0 }
+  for (const [id, r] of Object.entries(g.rooms)) {
+    const decor = { rng: g.seed }
+    for (const ch of id) decor.rng = Math.imul(decor.rng ^ ch.charCodeAt(0), 16777619) >>> 0
+    const roll = () => random(decor)
+    const type = (r.type ||= /^\d/.test(id)
+      ? 'double'
+      : /^h\d|^[mew]\d/.test(id)
+        ? 'hall'
+        : ['yard', 'gate'].includes(id)
+          ? 'outside'
+          : r.floor === 0
+            ? 'utility'
+            : id)
+    const hall = type === 'hall'
+    const guest = /^\d/.test(id)
+    const width = hall ? 3.6 : guest ? (type === 'suite' ? 8 : 6.6) : type === 'lobby' ? 10 : 8
+    const length = hall ? 15 : guest ? 6.8 + roll() : type === 'lobby' ? 11 : 9
+    const flip = roll() < 0.5 ? -1 : 1
+    const placements = guest
+      ? [
+          [flip * (type === 'twin' ? 1.99 : 1.42), -length / 2 + 1, 0],
+          [-flip * (width / 2 - 0.52), -0.65, flip * 1.57],
+          [flip * (width / 2 - 0.52), 1.5, -flip * 1.57],
+        ]
+      : hall
+        ? [
+            [-1.47, 0, 1.57],
+            [1.47, 0, -1.57],
+          ]
+        : type === 'lobby'
+          ? [
+              [0, 1.8, Math.PI],
+              [-4.75, 0.25, 1.57],
+            ]
+          : [
+              [-width / 2 + 0.58, 0, 1.57],
+              [width / 2 - 0.58, 0, -1.57],
+            ]
+    r.objects.forEach((o, i) => (o.pos = placements[i]))
+    // side 0 faces ahead, then right, behind and left. Keep doorways clear of props.
+    const positions = guest
+      ? [[2, 0]]
+      : hall
+        ? [
+            [0, 0],
+            [2, 0],
+            [1, -4],
+            [3, 4],
+            [1, 4],
+            [3, -4],
+            [1, 2],
+            [3, -2],
+          ]
+        : [
+            [3, -2.4],
+            [1, 2.4],
+            [3, 2.4],
+            [1, -2.4],
+            [2, 0],
+            [0, 2],
+            [0, -2],
+            [2, 2],
+          ]
+    const order = hall
+      ? [...r.links.filter((x) => !/^\d/.test(x)), ...r.links.filter((x) => /^\d/.test(x))]
+      : r.links
+    r.layout = {
+      width,
+      length,
+      flip,
+      style: Math.floor(roll() * 5),
+      portals: Object.fromEntries(order.map((x, i) => [x, positions[i]])),
+    }
   }
   return g
 }
