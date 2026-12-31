@@ -14,7 +14,7 @@ Open [localhost:8000](http://localhost:8000/). The root also works as a GitHub P
 
 ## Play
 
-Press **Start**. Type a command and press Return. The camera follows your commands. The hotel waits while you read. Enable Reduce Motion on your device for instant camera changes. Settings lets you choose text size, typeface, hotel seed and **Text only** mode. If WebGL is unavailable, play continues in text.
+Press **Start**. Type a command and press Return. The camera follows your commands. The hotel waits while you read. In Settings, Camera movement defaults to **Smooth**. Choose **Instant** to skip travel animations or **Use device setting** to follow Reduce Motion. Settings lets you choose text size, typeface, hotel seed and **Text only** mode. If WebGL is unavailable, play continues in text.
 
 - Start with `look`, `read register` or `examine desk`. Try `look left`, `look right`, `look behind me` and `look ahead`. Use `look` to reset the view.
 - Use any listed exit name or a nearby room number. `route to 532` or `route to garden shed` gives walking directions from the hotel directory. Follow them one step at a time. `recall` lists places you visited.

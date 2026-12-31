@@ -87,6 +87,7 @@ function write(key, value) {
 }
 function applySettings(s) {
   $('visual').value = s.visual || '3d'
+  $('motion').value = s.motion || 'smooth'
   $('size').value = s.size
   $('type').value = s.type
   $('seed').value = s.seed
@@ -101,6 +102,7 @@ $('settings').onclick = () => $('options').showModal()
 $('options').onclose = () => {
   const options = {
     visual: $('visual').value,
+    motion: $('motion').value,
     size: $('size').value,
     type: $('type').value,
     seed: $('seed').value,
@@ -167,8 +169,12 @@ $('prompt').onsubmit = (event) => {
   const last = game.log.at(-1)
   history.push(c)
   cursor = history.length
+  const motion = $('motion').value
   const animate =
-    paint && $('visual').value !== 'text' && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    paint &&
+    $('visual').value !== 'text' &&
+    (motion === 'smooth' ||
+      (motion === 'system' && !matchMedia('(prefers-reduced-motion: reduce)').matches))
   command(game, c, animate ? snapshot : null)
   if (!animate) refresh()
   else if (!playing) advance()
@@ -200,7 +206,7 @@ if (![1, 2, 3].includes(game?.version) || !game.rooms?.[game.at] || !Array.isArr
 if (game) migrate(game)
 resize()
 menu()
-import('./view.js?v=3')
+import('./view.js?v=4')
   .then(({ createView }) => {
     paint = createView($('scene'))
     refresh()

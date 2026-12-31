@@ -1017,11 +1017,15 @@ export function createView(canvas) {
           : moving
             ? Math.min(2350, 700 + path.length * 63)
             : Math.min(700, 260 + path.length * 83 + angle(start.yaw, target.yaw) * 65)
-    let began
+    // Count displayed frames from the first browser callback. A shader compile,
+    // keyboard resize or suspended tab must never consume the entire walk.
+    let previousTime,
+      elapsed = 0
     canvas.parentElement.dataset.mask = ''
     function frame(now) {
-      began ??= now
-      const t = duration ? Math.max(0, Math.min(1, (now - began) / duration)) : 1
+      if (previousTime !== undefined) elapsed += Math.min(65, Math.max(0, now - previousTime))
+      previousTime = now
+      const t = duration ? Math.min(1, elapsed / duration) : 1
       const { position, yaw, pitch, liftY, closed } = pose(t)
       lens.position.fromArray(position)
       if (ride) ride(liftY, closed)
@@ -1040,7 +1044,8 @@ export function createView(canvas) {
         done()
       }
     }
-    frame(performance.now())
+    if (duration) request = requestAnimationFrame(frame)
+    else frame(0)
   }
   return draw
 }
