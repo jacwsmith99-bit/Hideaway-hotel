@@ -1,0 +1,253 @@
+:root {
+  color-scheme: dark;
+  --paper: #dedbd0;
+  --brass: #c8ae7e;
+  --sage: #b3c9ae;
+  --muted: #a3a89e;
+  --rule: #afa38345;
+  --font: Georgia, 'Times New Roman', serif;
+  --mono: 'Courier New', monospace;
+  --size: 17px;
+  background: #101311;
+  color: var(--paper);
+  font-family: var(--font);
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+body {
+  overscroll-behavior: none;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+button {
+  cursor: pointer;
+  min-height: 48px;
+  padding: 0 12px;
+  transition: color 0.2s;
+}
+button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+button:enabled:hover,
+button:focus-visible {
+  color: var(--brass);
+}
+:focus-visible {
+  outline: 1px solid var(--brass);
+  outline-offset: 2px;
+}
+main {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--top, 0);
+  height: 100dvh;
+  height: var(--height, 100dvh);
+}
+#menu {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 42%, #212921 0, #151a16 38%, #0c0f0d 79%, #090b09);
+}
+.title {
+  text-align: center;
+  padding: 48px 0 max(48px, 7dvh);
+}
+h1 {
+  text-transform: uppercase;
+  font-weight: normal;
+  font-size: clamp(32px, 11.1vw, 100px);
+  letter-spacing: 0.075em;
+  padding-left: 0.075em;
+  line-height: 1.04;
+  color: #e2d8bd;
+}
+h1 span {
+  width: 83%;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  margin: 0.72em auto 0;
+  font-size: 0.278em;
+  letter-spacing: 0.52em;
+  color: var(--brass);
+}
+h1 span::before,
+h1 span::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #b49868aa);
+}
+h1 span::after {
+  transform: rotate(180deg);
+  margin-left: -0.52em;
+}
+nav {
+  display: grid;
+  margin: clamp(48px, 10dvh, 110px) auto 0;
+  width: 190px;
+}
+nav button,
+#return,
+dialog button {
+  font: normal 13px/1.5 var(--font);
+  text-transform: uppercase;
+  letter-spacing: 0.21em;
+  padding-left: calc(12px + 0.21em);
+}
+nav button {
+  min-height: 54px;
+}
+#start {
+  color: #e8d6ae;
+}
+#start:hover {
+  color: white;
+}
+dialog {
+  background: #181e19;
+  color: var(--paper);
+  border: 1px solid var(--rule);
+  width: min(380px, 94%);
+  padding: 28px;
+}
+dialog::backdrop {
+  background: #080b09dc;
+}
+dialog form {
+  display: grid;
+  gap: 14px;
+}
+dialog h2 {
+  font-weight: normal;
+  letter-spacing: 0.06em;
+  margin-bottom: 12px;
+}
+dialog label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+dialog input,
+select {
+  width: 125px;
+  padding: 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 16px;
+  background: #181e19;
+}
+dialog p {
+  line-height: 1.55;
+  color: var(--muted);
+}
+dialog button {
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+}
+#play {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: auto;
+  width: min(100%, 43rem);
+  padding: env(safe-area-inset-top) clamp(22px, 5vw, 38px) max(12px, env(safe-area-inset-bottom));
+}
+#log {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+  font: var(--size)/1.61 var(--reading, var(--font));
+  outline: none;
+  padding: clamp(24px, 8dvh, 80px) 5px 1.3em 0;
+  overscroll-behavior: contain;
+}
+#log p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 1.05em;
+}
+#log p:last-child {
+  margin-bottom: 0;
+}
+.command {
+  font: 0.91em/1.5 var(--mono);
+  color: var(--sage);
+  margin-top: 1.85em;
+}
+.aside {
+  color: #bdb7a2;
+  font-size: 0.95em;
+  font-style: italic;
+}
+.danger,
+#warning {
+  color: #e5a49a;
+}
+#prompt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--rule);
+  color: var(--sage);
+}
+#prompt span {
+  font-size: 29px;
+  line-height: 1;
+}
+#command {
+  width: 100%;
+  height: 58px;
+  outline: none;
+  font: max(16px, calc(var(--size) * 0.92)) var(--mono);
+  padding: 0;
+}
+#command::placeholder {
+  color: #888f84;
+}
+#warning:not(:empty) {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  padding: 6px;
+  font-size: 14px;
+  text-align: center;
+  background: #231816;
+}
+@media (max-height: 500px) {
+  .title {
+    padding-block: 16px;
+  }
+  h1 {
+    font-size: 40px;
+  }
+  nav {
+    margin-top: 20px;
+  }
+  #log {
+    padding-top: 15px;
+  }
+  #command {
+    height: 46px;
+  }
+}

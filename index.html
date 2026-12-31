@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#101311" />
+    <title>Hideaway Hotel</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="src/main.js"></script>
+  </head>
+  <body>
+    <main>
+      <section id="menu" aria-label="Main menu">
+        <div class="title">
+          <h1>Hideaway<span>Hotel</span></h1>
+          <nav>
+            <button id="start">Start</button>
+            <button id="continue" disabled>Continue</button>
+            <button id="settings">Settings</button>
+          </nav>
+        </div>
+      </section>
+      <section id="play" aria-label="Hotel" hidden>
+        <div id="log" aria-label="Transcript" role="log" aria-live="polite" tabindex="0"></div>
+        <form id="prompt">
+          <span aria-hidden="true">›</span>
+          <input
+            id="command"
+            aria-label="Your command"
+            placeholder="What do you do?"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="send"
+            maxlength="300"
+          />
+        </form>
+        <button id="return" hidden>Return to menu</button>
+      </section>
+      <p role="status" id="warning"></p>
+    </main>
+    <dialog id="options">
+      <form method="dialog">
+        <h2>Settings</h2>
+        <label
+          >Text size<select id="size">
+            <option value="17">Standard</option>
+            <option value="20">Large</option>
+            <option value="23">Larger</option>
+          </select></label
+        >
+        <label
+          >Typeface<select id="type">
+            <option value="serif">Serif</option>
+            <option value="mono">Monospace</option>
+          </select></label
+        >
+        <label
+          >Next hotel seed<input
+            id="seed"
+            placeholder="Random"
+            inputmode="numeric"
+            maxlength="9"
+            pattern="[0-9]{0,9}"
+        /></label>
+        <p>Type “menu” during a run to return here. “Help” lists commands.</p>
+        <button>Done</button>
+      </form>
+    </dialog>
+    <dialog id="replace">
+      <form method="dialog">
+        <h2>Start over?</h2>
+        <p>Your current visit will be lost.</p>
+        <button value="cancel" autofocus>Keep current game</button>
+        <button value="new">Start new game</button>
+      </form>
+    </dialog>
+  </body>
+</html>

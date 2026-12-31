@@ -1,0 +1,598 @@
+import { generate, door, room, name, items, list } from './world.js'
+import { tick, audible, noise, encounter, breakAway } from './keeper.js'
+
+const help = `Try “look”, “go to office”, “search desk”, “take fuse”, “listen”, “peek”, “hide”, “come out”, “wait 20”, or “run back”. You can use room numbers, too.
+
+Try “read register”, “call 205”, “ring bell”, “turn off lights”, “walk quietly”, “close door”, “search room”, “take all” or “escape”. Join actions with commas or “then”.
+
+Inventory, notes, recall, status, help and menu take no time. The hotel waits while you type.`
+const free =
+  /^(inventory|inv|i|check pockets|pockets|notes|read notes|recall.*|memory|map|status|time|help|commands|seed|exits|where am i)$/
+const guest = (id) => /^\d+$/.test(id)
+const dark = (g) => !room(g).lit && !g.light
+const paths = (g) =>
+  room(g)
+    .links.map((x) => {
+      const d = door(g, g.at, x)
+      return name(g, x) + (d ? ' (' + d.state + ')' : '')
+    })
+    .join(', ')
+const exits = (g) => 'Ways out — ' + paths(g) + '.'
+const line = (arr) => arr.filter(Boolean).join('\n\n')
+const objects = (g) => room(g).objects
+const loose = (g) => [
+  ...room(g).loose,
+  ...objects(g)
+    .filter((o) => o.open)
+    .flatMap((o) => o.stash),
+]
+function describe(g, full = false) {
+  const r = room(g),
+    last = g.seen[g.at]
+  const diff = []
+  if (g.hiding) return 'You’re concealed by the ' + g.hiding + '. You can listen, peek or come out.'
+  if (last && last.lit !== r.lit)
+    diff.push('The light has been switched ' + (r.lit ? 'on.' : 'off.'))
+  for (const id of r.links) {
+    const state = door(g, g.at, id)?.state
+    if (last?.doors[id] && last.doors[id] !== state)
+      diff.push('The door to ' + name(g, id) + ' is ' + state + ' now.')
+  }
+  g.seen[g.at] = {
+    lit: r.lit,
+    doors: Object.fromEntries(r.links.map((id) => [id, door(g, g.at, id)?.state])),
+  }
+  if (dark(g)) return line([r.name + '. You can barely make out the exits.', ...diff, exits(g)])
+  const cover = guest(g.at)
+    ? 'There’s room under the bed.'
+    : 'You could hide by the ' + r.hide + '.'
+  return line([
+    last && !full ? 'You return to ' + r.name + '.' : r.name + '\n' + r.text,
+    ...diff,
+    (!last || full) &&
+      'You see a ' + list(r.objects.map((o) => o.label + (o.open ? ' (open)' : ''))) + '. ' + cover,
+    loose(g).length && 'Within reach — ' + list(loose(g)) + '.',
+    exits(g),
+  ])
+}
+function record(g, kind, text) {
+  g.log.push({ kind, text })
+  if (g.log.length > 300) g.log.splice(0, g.log.length - 300)
+}
+export function start(seed) {
+  const g = generate(seed)
+  describe(g)
+  record(
+    g,
+    'story',
+    'You’re behind the reception desk. Rain ticks against the glass of the locked front entrance.\n\nA brass bell sits beside the register. The master key is still in your pocket.',
+  )
+  record(g, 'aside', 'Find the six key items. Escape.')
+  record(g, 'story', exits(g))
+  return g
+}
+function info(g, c) {
+  if (/^help|commands/.test(c)) return help
+  if (c === 'seed') return 'Hotel ' + g.seed + '.'
+  if (/notes/.test(c)) return g.notes.join('\n\n') || 'You haven’t read anything yet.'
+  if (/recall|memory|map/.test(c))
+    return Object.keys(g.seen)
+      .map(
+        (id) =>
+          name(g, id) +
+          ' — ' +
+          room(g, id)
+            .links.map((x) => name(g, x))
+            .join(', '),
+      )
+      .join('\n')
+  if (/status|time/.test(c))
+    return line([
+      name(g, g.at) + '. ' + Math.floor(g.time / 60) + 'm ' + (g.time % 60) + 's elapsed.',
+      [
+        'You’re unhurt.',
+        'Your ribs hurt.',
+        'You’re badly hurt. Another blow could kill you.',
+        'You died.',
+      ][g.injury],
+      g.fatigue > 1 ? 'You’re out of breath.' : 'Your breathing is steady.',
+      g.hiding && 'Concealed by the ' + g.hiding + '.',
+      g.threat && 'The groundskeeper is within reach.',
+    ])
+  if (/exits|where/.test(c)) return name(g, g.at) + '. ' + exits(g)
+  return (
+    'Master key' +
+    (g.bag.length ? ', ' + list(g.bag) : '') +
+    '. ' +
+    g.bag.length +
+    ' of 6.' +
+    (g.light ? ' The flashlight is on.' : '')
+  )
+}
+
+const clean = (s) =>
+  s
+    .toLowerCase()
+    .replace(/[’']/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\b(the|my|a|an|please)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+function matches(label, q) {
+  return !!q && (' ' + clean(label) + ' ').includes(' ' + q + ' ')
+}
+function destination(g, q) {
+  const ids = room(g).links
+  q = q
+    .replace(/^to |^through |^towards? |^into |^at /, '')
+    .replace(/ door$|^door (?:to )?/g, '')
+    .trim()
+  if (/^(back|return)$/.test(q)) return ids.includes(g.previous) ? g.previous : null
+  if (/^(out|leave|outside|exit|door)?$/.test(q)) {
+    if (ids.length === 1) return ids[0]
+    if (q === 'door') {
+      const doors = ids.filter((x) => door(g, g.at, x))
+      if (doors.length === 1) return doors[0]
+      if (!doors.includes(g.previous)) return null
+    }
+    if (q === 'outside') return ids.includes('yard') ? 'yard' : null
+    return ids.includes(g.previous) ? g.previous : null
+  }
+  if (/^(up|down)(stairs| stairs)?$/.test(q)) {
+    const options = ids.filter(
+      (x) => Math.sign(room(g, x).floor - room(g).floor) === (q.startsWith('up') ? 1 : -1),
+    )
+    return options.length === 1 ? options[0] : null
+  }
+  const alias = {
+    hallway: 'gallery',
+    reception: 'lobby',
+    corridor: 'gallery',
+    hall: 'gallery',
+    garden: 'yard',
+    stairwell: 'stairs',
+    'service stairs': 'east',
+    'dining hall': 'dining',
+    'dining room': 'dining',
+    restaurant: 'dining',
+    'laundry room': 'laundry',
+    'maintenance room': 'workshop',
+    'linen cupboard': 'linen',
+    courtyard: 'yard',
+  }
+  q = Object.hasOwn(alias, q) ? alias[q] : q
+  const options = ids.filter((x) => x === q || matches(name(g, x), q))
+  return options.length === 1 ? options[0] : null
+}
+
+function rememberDoor(g, id) {
+  const state = door(g, g.at, id)?.state
+  if (!state) return
+  if (g.seen[g.at]) g.seen[g.at].doors[id] = state
+  if (g.seen[id]) g.seen[id].doors[g.at] = state
+}
+function discover(g, o) {
+  o.open = true
+  o.searched = true
+  g.focus = o.label
+  if (o.note && !g.notes.includes(o.note)) g.notes.push(o.note)
+  return line([
+    o.note,
+    o.stash.length && 'You find the ' + list(o.stash) + ' in the ' + o.label + '.',
+  ])
+}
+function collect(g, id) {
+  for (const source of [
+    room(g).loose,
+    ...objects(g)
+      .filter((o) => o.open)
+      .map((o) => o.stash),
+  ]) {
+    if (source.includes(id)) {
+      source.splice(source.indexOf(id), 1)
+      g.bag.push(id)
+      return
+    }
+  }
+}
+
+const stages = [
+  ['gate key', 'The chain slips to the gravel.'],
+  ['maintenance tool', 'You ease the cover off the control box.'],
+  ['flashlight', 'In the beam you find a burnt socket behind the wiring.'],
+  ['replacement fuse', 'A relay hums under your fingers.'],
+  ['security code', 'The red light goes out.'],
+  ['release key', 'The final lock gives. You slip through the gate into the rain.'],
+]
+function finish(g) {
+  return (
+    (g.outcome === 'won' ? 'ESCAPED' : 'YOU DIED') +
+    '\n\n' +
+    g.bag.length +
+    ' of 6 items · ' +
+    Object.keys(g.seen).length +
+    ' locations · ' +
+    g.encounters +
+    ' encounters · ' +
+    Math.floor(g.time / 60) +
+    'm ' +
+    (g.time % 60) +
+    's'
+  )
+}
+
+// Each accepted command has a cost, an audible footprint and an effect.
+// Deferred effects let a real event interrupt a long action without giving
+// the player the results of an unfinished search.
+function action(g, c) {
+  const r = room(g)
+  const act = (seconds, volume, apply, extra = {}) => ({ seconds, volume, apply, ...extra })
+  if (g.threat && c === 'escape') c = 'flee'
+  if (free.test(c)) return { text: info(g, c), free: true }
+  if (/^(listen|hear)\b/.test(c))
+    return act(5, 0, () => audible(g, true) || 'You hear nothing.', { listening: true })
+  if (/^(wait|rest|stay|hold breath)\b/.test(c)) {
+    const seconds = Math.min(300, (Number(c.match(/\d+/)?.[0]) || 10) * (/min/.test(c) ? 60 : 1))
+    return act(seconds, 0, () => seconds + ' seconds pass.', { long: true })
+  }
+  if (
+    /^(come out|emerge|unhide|leave hiding|stop hiding|climb out|get out|exit hiding)/.test(c) ||
+    (g.hiding && /^(leave|out|exit)$/.test(c))
+  ) {
+    if (!g.hiding) return 'You’re already in the open.'
+    return act(2, 0, () => {
+      g.hiding = ''
+      return encounter(g) || 'You step out.'
+    })
+  }
+  if (
+    /^(peek|peer|look through|look around corner|look towards?|look down corridor|check peephole)/.test(
+      c,
+    )
+  ) {
+    const q = c
+      .replace(
+        /^(peek|peer|look through|look around corner|look towards?|look down corridor|check peephole)\s*/,
+        '',
+      )
+      .replace(/^(through |at |into )/, '')
+    const target = g.hiding ? g.at : destination(g, q === 'peephole' ? 'door' : q)
+    if (!target) return 'Which way? ' + exits(g)
+    if (door(g, g.at, target)?.state === 'locked' && !guest(g.at))
+      return 'You can’t see through a locked door from this side.'
+    return act(
+      3,
+      0,
+      () => {
+        const k = g.keeper
+        if (!room(g, target).lit && !g.light) return 'There isn’t enough light to tell.'
+        if (k.at === target)
+          return k.mode === 'wait'
+            ? 'An inch of dark sleeve. A hand, perfectly still. Someone is waiting there.'
+            : 'You catch sight of the groundskeeper.'
+        return 'You can see no one in ' + name(g, target) + '.'
+      },
+      { stopIf: () => g.keeper.at === target || !room(g, target).lit },
+    )
+  }
+  if (/^(look|look around|l|look behind me|examine room|inspect room)$/.test(c))
+    return act(1, 0, () => describe(g, true))
+  if (g.hiding) return 'You’re still hidden. You can peek, listen, wait or come out.'
+  if (/^(hide|crawl|duck|get inside|get under|climb in)\b/.test(c)) {
+    const cover = guest(g.at) && c.includes('bed') ? 'bed' : r.hide
+    if (
+      c.split(' ').length > 1 &&
+      !c.includes(cover) &&
+      !/^(get inside|hide here|hide somewhere)$/.test(c)
+    )
+      return 'There is cover by the ' + r.hide + '.'
+    return act(3, 0, () => {
+      g.hiding = cover
+      return (
+        'You hide ' +
+        (cover === 'bed'
+          ? 'under the bed'
+          : cover === 'wardrobe'
+            ? 'inside the wardrobe'
+            : 'by the ' + cover) +
+        '.'
+      )
+    })
+  }
+
+  if (
+    /^(walk quietly|sneak|move quietly|walk normally|stop sneaking|walk|run)$/.test(c) &&
+    !g.threat
+  ) {
+    const pace = /quietly|^sneak/.test(c) ? 'quiet' : c === 'run' ? 'run' : 'walk'
+    return act(1, 0, () => {
+      g.pace = pace
+      return { walk: 'You return to a walk.', run: 'You’ll run.', quiet: 'You tread softly.' }[pace]
+    })
+  }
+  if (
+    /^(turn|switch|use|light|extinguish)\b/.test(c) &&
+    /lamp|light/.test(c) &&
+    !(g.at === 'gate' && c.startsWith('use'))
+  ) {
+    const torch = c.includes('flashlight')
+    if (torch && !g.bag.includes('flashlight')) return 'You don’t have a flashlight.'
+    if (!torch && ['gate', 'yard'].includes(g.at)) return 'There’s no switch here.'
+    return act(2, 0, () => {
+      const on = /\bon\b/.test(c) || (!/\boff\b/.test(c) && !(torch ? g.light : r.lit))
+      if (torch) g.light = on
+      else {
+        r.lit = on
+        g.seen[g.at].lit = on
+      }
+      return (torch ? 'Flashlight' : 'Lights') + (on ? ' on.' : ' off.')
+    })
+  }
+  if (/^(ring|use|press|tap) (desk |brass )?bell$/.test(c) && g.at === 'lobby')
+    return act(1, 6, () => 'The note hangs in the lobby long after you lift your finger.')
+  if (/^(call|dial|phone|ring)\b/.test(c)) {
+    if (!(guest(g.at) || ['lobby', 'office'].includes(g.at))) return 'There’s no telephone here.'
+    const id = /lobby|reception|desk/.test(c) ? 'lobby' : c.match(/\b\d{3}\b/)?.[0]
+    if (!id || !room(g, id) || id === g.at)
+      return 'Which other extension? Try a guest room number or reception.'
+    return act(4, 1, () => {
+      g.bell = { id, when: g.time + 3 }
+      return 'You dial ' + name(g, id) + ' and leave the receiver off the hook.'
+    })
+  }
+  if (
+    /^(escape|leave hotel|open gate|unlock gate|use gate|go through gate|open side gate|exit hotel)$/.test(
+      c,
+    ) ||
+    (g.at === 'gate' && /^(use|install|enter code|repair|fix|exit$)/.test(c))
+  ) {
+    if (g.at !== 'gate')
+      return 'The front entrance is sealed. The side gate is beyond the courtyard.'
+    const missing = Object.keys(items).filter((i) => !g.bag.includes(i))
+    if (missing.length) return 'You still need the ' + list(missing) + '.'
+    const [item, msg] = stages[g.gate]
+    if (c.startsWith('use ') && !c.includes('gate') && !matches(item, c.slice(4).split(' on ')[0]))
+      return 'Next you need the ' + item + '.'
+    return act(
+      4,
+      2,
+      () => {
+        g.gate++
+        if (g.gate === 6) {
+          g.outcome = 'won'
+          return line([msg, finish(g)])
+        }
+        return msg + ' Next, the ' + stages[g.gate][0] + '.'
+      },
+      { repeat: /^(escape|leave hotel|exit hotel|go through gate|exit)$/.test(c) },
+    )
+  }
+  if (/^(drop|put down|discard) /.test(c)) {
+    const q = c.replace(/^(drop|put down|discard) /, '')
+    const id = g.bag.find((x) => matches(x, q))
+    if (!id) return 'You aren’t carrying that.'
+    return act(2, 1, () => {
+      g.bag.splice(g.bag.indexOf(id), 1)
+      r.loose.push(id)
+      if (id === 'flashlight') g.light = false
+      return 'You leave the ' + id + ' in ' + r.name + '.'
+    })
+  }
+  if (/^(take|pick up|grab|collect|get)\b/.test(c)) {
+    const q = c.replace(/^(take|pick up|grab|collect|get)\s*/, '').split(' from ')[0]
+    if (dark(g)) return 'You can’t see to pick anything up.'
+    const found = loose(g).filter((x) => /^(everything|all|it)$/.test(q) || matches(x, q))
+    if (found.length > 1 && !/^(all|everything)$/.test(q)) return 'Which one? ' + list(found) + '.'
+    if (!found.length) return 'You can’t see that here. Try searching first.'
+    return act(2, 0, () => {
+      found.forEach((x) => collect(g, x))
+      return 'Taken — ' + list(found) + '. ' + g.bag.length + ' of 6.'
+    })
+  }
+
+  const parts = c.match(
+    /^(thoroughly search|search|look in|look inside|look at|inspect|read|examine|check|open|shut|close|lock|unlock|x)\b\s*(.*)$/,
+  )
+  if (parts) {
+    const [, verb, raw] = parts
+    let q = raw.replace(/^(inside |through |under )/, '').replace(/ thoroughly$/, '')
+    if (q === 'it') q = g.focus.replace(/^door /, '')
+    if (q === 'room ' + g.at) q = 'room'
+    if (/search/.test(verb) && /^(room|here|around|everything|all|thoroughly)?$/.test(q)) {
+      if (dark(g)) return 'It’s too dark to search. Try the light.'
+      return act(
+        50,
+        2,
+        () => {
+          const finds = objects(g)
+            .map((o) => discover(g, o))
+            .filter(Boolean)
+          if (r.loose.length) finds.push('You see the ' + list(r.loose) + '.')
+          return finds.join('\n') || 'You find nothing useful.'
+        },
+        { long: true },
+      )
+    }
+    if (g.at === 'lobby' && /register|ledger|book/.test(q)) q = 'desk'
+    if (q === 'bed' && guest(g.at))
+      return act(3, 0, () => 'You could hide under the bed. There’s nothing else beneath it.')
+    const obj = objects(g).find((o) => matches(o.label, q))
+    if (obj) {
+      if (dark(g)) return 'It’s too dark to make that out.'
+      if (/^(close|shut)$/.test(verb))
+        return act(2, 1, () => {
+          obj.open = false
+          return 'Closed.'
+        })
+      if (/lock/.test(verb)) return 'There’s no lock on that.'
+      return act(
+        verb === 'read' ? 3 : 7,
+        1,
+        () => discover(g, obj) || 'Nothing useful in the ' + obj.label + '.',
+      )
+    }
+    if (/^(open|shut|close|lock|unlock)$/.test(verb)) {
+      if (/front|entrance/.test(q)) return 'Bolted from outside. The master key doesn’t fit.'
+      const id = destination(g, q === 'door' ? 'door' : q)
+      const d = id && door(g, g.at, id)
+      if (!d) return 'Which door? ' + exits(g)
+      const state = {
+        open: 'open',
+        shut: 'closed',
+        close: 'closed',
+        lock: 'locked',
+        unlock: 'closed',
+      }[verb]
+      if (verb === 'unlock' && d.state !== 'locked') return 'Already unlocked.'
+      if (state === d.state) return 'Already ' + state + '.'
+      return act(d.state === 'locked' ? 3 : 2, 1, () => {
+        d.state = state
+        g.focus = 'door ' + id
+        rememberDoor(g, id)
+        return (
+          'The door to ' +
+          name(g, id) +
+          ' is ' +
+          state +
+          (verb === 'unlock' ? ' and unlocked' : '') +
+          '.'
+        )
+      })
+    }
+    if (/master key/.test(q)) return 'A small brass key. It fits every guest room.'
+    if (/gate|panel/.test(q) && g.at === 'gate') return act(1, 0, () => r.text)
+    return 'You can examine the ' + list(objects(g).map((o) => o.label)) + '.'
+  }
+
+  const flee = /^(flee|bolt|escape him|run away|pull away|run|get away)$/.test(c)
+  const pace =
+    /\b(run|sprint|flee|bolt)\b/.test(c) || flee
+      ? 'run'
+      : /quietly|sneak|creep/.test(c)
+        ? 'quiet'
+        : g.pace
+  const q = c
+    .replace(/\b(quietly|slowly|carefully|quickly)\b/g, '')
+    .trim()
+    .replace(
+      /^(go|walk|move|step|sprint|run|sneak|creep|enter|head|return|climb|take stairs|flee|bolt)\b\s*/,
+      '',
+    )
+    .replace(/^out of room$|^leave room$|^exit room$/, 'out')
+  if (!q && !flee) return 'Where? ' + exits(g)
+  let id = flee ? destination(g, 'back') || r.links[0] : destination(g, q)
+  if (!id && /^(upstairs|downstairs|up|down)$/.test(q) && g.at === 'lobby')
+    id = q.startsWith('up') ? 'west' : 'east'
+  if (!id) return 'Try a nearby place by name, or type help. ' + exits(g)
+  const d = door(g, g.at, id)
+  const stairs = r.floor !== room(g, id).floor
+  const fast = pace === 'run' && g.fatigue < 3
+  const seconds =
+    (fast ? 3 : pace === 'quiet' ? 11 : 7) +
+    (stairs ? 6 : 0) +
+    g.injury +
+    (d?.state === 'locked' ? 3 : 0)
+  return act(
+    seconds,
+    fast ? 4 : pace === 'quiet' ? 0 : 2,
+    () => {
+      const text = []
+      if (pace === 'run' && !fast) text.push('Short of breath, you slow to a walk.')
+      if (d) {
+        if (d.state === 'locked') text.push('The master key turns.')
+        d.state = 'open'
+        rememberDoor(g, id)
+      }
+      g.previous = g.at
+      g.at = id
+      g.focus = ''
+      g.fatigue = fast ? g.fatigue + 1 : Math.max(0, g.fatigue - 1)
+      text.push(describe(g), encounter(g))
+      return line(text)
+    },
+    { move: true, fast },
+  )
+}
+
+function run(g, c) {
+  const a = action(g, c)
+  if (typeof a === 'string') return { text: a, stop: true }
+  if (a.free) return a
+  const out = []
+  if (g.threat) {
+    if (!a.move || !a.fast || g.time < (g.recoveryUntil || 0)) {
+      g.injury++
+      if (g.injury >= 3) {
+        g.outcome = 'dead'
+        return { text: line(['The light goes out.', finish(g)]), stop: true }
+      }
+      out.push('You wrench free, hurt. Run while you can.')
+      g.fatigue = 0
+      g.recoveryUntil = 0
+      tick(g)
+      tick(g)
+      return { text: out[0], stop: true }
+    }
+    breakAway(g)
+    g.recoveryUntil = g.time + 22
+    out.push(
+      'You tear yourself free. Your knees shake. You couldn’t do that twice in quick succession.',
+    )
+  }
+  noise(g, g.at, a.volume)
+  const before = g.time
+  for (let t = 0; t < a.seconds; t++) {
+    const warning = tick(g)
+    if (warning) return { text: line([...out, warning]), stop: true }
+    if ((a.long || a.listening) && audible(g, a.listening) && g.lastSound.time > before)
+      return {
+        text: line([
+          ...out,
+          a.long ? 'After ' + (t + 1) + ' seconds, you stop.' : '',
+          audible(g, a.listening),
+        ]),
+        stop: true,
+      }
+  }
+  if (a.seconds >= 10 && !a.move) g.fatigue = Math.max(0, g.fatigue - Math.floor(a.seconds / 10))
+  const result = a.apply()
+  const heard = audible(g) && g.lastSound.time > before
+  out.push(result)
+  if (heard && !a.listening && !g.threat) out.push(audible(g))
+  return { text: line(out), stop: g.threat || g.outcome || heard || a.stopIf?.(), repeat: a.repeat }
+}
+
+export function command(g, input) {
+  if (g.outcome || !input.trim()) return
+  record(g, 'command', input.trim())
+  const commands = input
+    .toLowerCase()
+    .replace(/unlock (?:and |(?:the )?door and )enter /g, 'enter ')
+    .replace(/\band then\b/g, 'then')
+    .split(/\s*(?:[,;.]|\bthen\b|\band\b)\s*/)
+    .filter(Boolean)
+  for (const raw of commands.slice(0, 12)) {
+    let c = clean(raw)
+      .replace(/^use master key (on|to unlock) /, 'unlock ')
+      .replace(/^let myself (in|into) /, 'enter ')
+      .replace(/^(open|unlock|enter) door to /, '$1 ')
+      .replace(/^enter it$/, 'enter')
+      .replace(/^go in$/, 'enter')
+    if (!c) {
+      record(g, 'aside', help)
+      return
+    }
+    if (/^(enter|go inside|go through door)$/.test(c) && g.focus.startsWith('door '))
+      c = 'enter ' + g.focus.slice(5)
+    let result
+    do {
+      result = run(g, c)
+      record(
+        g,
+        g.threat || g.outcome === 'dead' ? 'danger' : result.free ? 'aside' : 'story',
+        result.text,
+      )
+      if (result.stop) return
+    } while (result.repeat)
+  }
+}
