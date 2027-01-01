@@ -1,4 +1,4 @@
-import { random, pick, room, name, door, route, edge } from './world.js?v=3'
+import { crossingTime, random, pick, room, name, door, route, edge } from './world.js?v=6'
 
 // Senses are the only way a player position becomes a lead. A ringing
 // extension is as plausible a source as a person actually in that room.
@@ -84,7 +84,8 @@ export function plan(g) {
   }
   k.to = target
   const stairs = here.floor !== room(g, target).floor
-  k.next = g.time + (stairs ? 15 : 8) + (k.mode === 'commit' ? 0 : 3)
+  k.next =
+    g.time + crossingTime(here, room(g, target)) + (stairs ? 15 : 8) + (k.mode === 'commit' ? 0 : 3)
 }
 
 function distantDoor(g, a, b) {
@@ -140,6 +141,7 @@ function arrive(g) {
   k.next = g.time + 2
   if (
     !g.hiding &&
+    g.view.spot !== 'velvet curtain' &&
     room(g, k.at).links.includes(g.at) &&
     !distantDoor(g, k.at, g.at) &&
     (room(g).lit || g.light)

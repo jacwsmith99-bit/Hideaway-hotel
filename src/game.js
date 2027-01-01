@@ -9,13 +9,14 @@ import {
   knownPath,
   searched,
   details,
-} from './guide.js?v=5'
-import { edge, generate, door, room, name, items, list, route } from './world.js?v=3'
-import { tick, audible, noise, encounter, breakAway } from './keeper.js?v=5'
+} from './guide.js?v=6'
+import { viewpoints, facing } from './estate.js?v=6'
+import { crossingTime, edge, generate, door, room, name, items, list, route } from './world.js?v=6'
+import { tick, audible, noise, encounter, breakAway } from './keeper.js?v=6'
 
 const help = `Read the register, take the master key and find the night manager’s bedside drawer in Room 204. Type “notebook” for leads, “track fuse” to follow one or “walk to lobby” to retrace familiar paths. Actions lists usable objects. Try “wedge door”, “set alarm”, “mirror west” or “throw bottle toward west”.
 
-Look left, right, behind or ahead. The service lift runs from the basement and East stairs to each upper service passage. Try “examine desk”, “peek office”, “close eyes” or “route to 312” for directions.
+Try “go to mezzanine” in the lobby or “go to stage” in the ballroom. Look left, right, behind or ahead. The service lift runs from the basement and East stairs to each upper service passage. Try “examine desk”, “peek office”, “close eyes” or “route to 312” for directions.
 
 Try “look”, “go to office”, “search desk”, “take fuse”, “listen”, “peek”, “hide”, “come out”, “wait 20”, or “run back”. You can use room numbers, too.
 
@@ -92,7 +93,7 @@ export function start(seed) {
   record(
     g,
     'story',
-    'The front doors are chained from outside. Behind reception, a phone sits beside an open register and a rack of keys.\n\n“After midnight, contact the night manager in Room 204.”',
+    'The Grand Estate’s front doors are chained from outside. Behind reception, a phone sits beside an open register and a rack of keys.\n\n“After midnight, contact the night manager in Room 204.”',
   )
   record(g, 'aside', 'Read the register. Find six items and escape through the side gate.')
   return g
@@ -290,6 +291,41 @@ function action(g, c) {
       text: steps.length ? 'Hotel directory — ' + steps.join(' → ') : 'You’re here.',
     }
   }
+  const spot = c
+    .replace(/^(go|walk|move|climb|visit|cross|head) (to |onto |up )?/, '')
+    .replace(/^center aisle$/, 'centre aisle')
+    .replace(/^balcony$/, 'mezzanine')
+  if (!g.hiding && Object.hasOwn(viewpoints[g.at] || {}, spot)) {
+    const high = spot === 'mezzanine' || spot === 'stage'
+    return act(
+      spot === 'mezzanine' || g.view.spot === 'mezzanine' ? 9 : 4,
+      spot === 'dance floor' ? 4 : 1,
+      () => {
+        g.view = { turn: 0, spot }
+        if (dark(g)) return 'You feel your way to the ' + spot + '.'
+        const passage =
+          high &&
+          r.links.find(
+            (id) =>
+              id === g.keeper.at &&
+              room(g, id).lit &&
+              !g.field.blocked[edge(id, g.at)] &&
+              (!door(g, id, g.at) || door(g, id, g.at).state === 'open'),
+          )
+        return line([
+          'You reach the ' + spot + '.',
+          spot === 'mezzanine' &&
+            'Below the chandelier you can see the reception desk and the way to the dining room.',
+          spot === 'stage' &&
+            'From beside the piano, you can watch the entrances across the parquet.',
+          spot === 'velvet curtain' &&
+            'The velvet screens you from the doorways. You could hide here.',
+          spot === 'dance floor' && 'Each footfall echoes all the way to the stage.',
+          passage && 'A dark figure shifts in the opening to ' + name(g, passage) + '.',
+        ])
+      },
+    )
+  }
   if (c.startsWith('walk to ') && !g.hiding && !g.threat) {
     const q = c.slice(8),
       id = Object.keys(g.seen).find((x) => x === q || clean(name(g, x)) === q)
@@ -329,13 +365,18 @@ function action(g, c) {
       const side = /ahead|forward/.test(dir)
         ? 0
         : (g.view.turn + (dir === 'left' ? 3 : dir === 'right' ? 1 : 2)) % 4
-      g.view = { turn: side }
+      g.view = g.view.spot ? { turn: side, spot: g.view.spot } : { turn: side }
+      const direction = g.at.startsWith('bridge')
+        ? (side + (r.layout.portals[g.previous]?.[0] === 1 ? 3 : 1)) % 4
+        : facing(g.at, g.view.spot, side)
       if (dark(g)) return 'There’s too little light to see.'
-      const visible = r.links.filter((x) => r.layout.portals[x][0] === side).map((x) => name(g, x))
+      const visible = r.links
+        .filter((x) => r.layout.portals[x][0] === direction)
+        .map((x) => name(g, x))
       const props = r.objects
         .filter((o) => {
           const [x, z] = o.pos
-          return (Math.abs(x) > Math.abs(z) ? (x > 0 ? 1 : 3) : z > 0 ? 2 : 0) === side
+          return (Math.abs(x) > Math.abs(z) ? (x > 0 ? 1 : 3) : z > 0 ? 2 : 0) === direction
         })
         .map((o) => o.label)
       return line([
@@ -655,6 +696,7 @@ function action(g, c) {
   const seconds =
     (fast ? 3 : pace === 'quiet' ? 11 : 7) +
     (stairs ? 6 : 0) +
+    crossingTime(r, room(g, id)) +
     (g.field.relief > g.time ? 0 : g.injury) +
     (d?.state === 'locked' ? 3 : 0)
   return act(

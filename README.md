@@ -36,7 +36,11 @@ Open **Notebook** and tap a lead to follow it, or type `track fuse`. Staff assig
 
 ## The hotel
 
-The basement, reception floor, grounds, four guest floors and attic share one 3D layout. The hotel has 232 locations including 128 guest rooms. Two switchback stairwells link all seven levels. An enclosed service lift runs between the basement and fifth floor. Guest room placements, contents and leads vary by seed.
+The basement, reception floor, grounds, four guest floors and attic share one 3D layout. The Grand Estate has 240 locations including 128 guest rooms. Two switchback stairwells link all seven levels. An enclosed service lift runs between the basement and fifth floor. Guest room placements, contents and leads vary by seed.
+
+Each guest floor has a distinct footprint and a connecting gallery or salon. Look for interconnecting guest rooms, the cocktail lounge shortcut between office and ballroom, or the winter garden route to the baths. Crossing a large hall takes extra time. Sound travels farther across the parquet and the pool and dies away among the bookshelves.
+
+Try `go to mezzanine` from reception. Then use `dining`, `ballroom`, `go to stage` and `go to velvet curtain`. Type `actions` for local viewpoints. The curtain protects against a glance through a doorway. Use `hide` for concealment in the room. The grand staircase leads to the lobby overlook. Take the west or east stairs to reach guest floors.
 
 Type `west`, `up`, `201` and `look behind me` to walk from reception to a guest room and see back through its door. Chained commands play in sequence until interrupted. Movement remains command-driven. The keeper uses the same room connections and door states for navigation and hearing. Animations do not advance his clock. Some scenery is decorative.
 
@@ -50,6 +54,7 @@ Run `node --test` with Node.js 20 or newer. No dependency install is required.
 - `src/guide.js` builds the shift book, notebook, supply interactions and suggested actions.
 - `src/keeper.js` handles sound, sight, memory, movement and encounters.
 - `src/game.js` interprets commands, resolves actions and records camera intent. Use `start(seed)` and `command(game, text)` without a browser.
+- `src/estate.js` furnishes the public rooms and defines their walkable viewpoints.
 - `src/view.js` builds nearby sections of the hotel, batches repeated geometry and renders at 480 × 270 during motion and view changes. `src/textures.js` paints surfaces from a separate deterministic stream. Rendering never consumes simulation randomness.
 - `src/main.js` connects the transcript, preferences, renderer and local save slot.
 - `vendor/three.module.min.js` is the unmodified module build from Three.js 0.160.1, distributed under the MIT license in [THREE-LICENSE.txt](vendor/THREE-LICENSE.txt).

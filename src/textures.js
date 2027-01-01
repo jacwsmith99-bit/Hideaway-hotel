@@ -20,6 +20,41 @@ export function texture(kind, label = '') {
     ctx.restore()
   }
   switch (kind) {
+    case 'marble':
+      rect('#c2b09a')
+      for (let i = 0; i < 2; i++)
+        for (let j = 0; j < 2; j++) {
+          const x = i * 128,
+            y = j * 128
+          rect('#493b33', x, y, 128, 2)
+          rect('#493b33', x, y, 2, 128)
+          diamond(x + 64, y + 64, 22, '#493b33')
+          diamond(x + 64, y + 64, 15, '#ac8f56')
+          diamond(x + 64, y + 64, 11, '#302728')
+          for (let k = 0; k < 170; k++)
+            rect('#6b5f5518', x + rand() * 120, y + rand() * 125, rand() * 9, 1)
+        }
+      break
+    case 'parquet':
+      for (let i = 0; i < 4; i++)
+        for (let j = 0; j < 4; j++) {
+          ctx.save()
+          ctx.translate(32 + i * 64, 32 + j * 64)
+          if ((i + j) % 2) ctx.rotate(Math.PI / 2)
+          rect('#482619', -32, -32, 64, 64)
+          for (let k = 0; k < 4; k++)
+            rect(
+              ['#a65f35', '#a16d44', '#875035', '#99542c'][Math.floor(rand() * 4)],
+              -31,
+              k * 16 - 31,
+              63,
+              15,
+            )
+          for (let k = 0; k < 75; k++)
+            rect('#2b110d22', -31 + rand() * 47, rand() * 62 - 31, rand() * 16, 1)
+          ctx.restore()
+        }
+      break
     case 'paper':
       rect('#af9f78')
       for (let i = 0; i < 256; i += 32) {
@@ -68,6 +103,30 @@ export function texture(kind, label = '') {
       for (let i = 0; i < 256; i += 64)
         for (let j = 0; j < 256; j += 64) rect((i + j) % 128 ? '#8e8d7a' : '#39413a', i, j, 62, 62)
       break
+    case 'portrait':
+    case 'cameo': {
+      const cameo = kind === 'cameo'
+      const oval = (color, x, y, a, b) => {
+        ctx.fillStyle = color
+        ctx.beginPath()
+        ctx.ellipse(x, y, a, b, 0, 0, 2 * Math.PI)
+        ctx.fill()
+      }
+      rect(cameo ? '#503629' : '#152324')
+      oval('#a07842', 128, 130, 111, 122)
+      oval(cameo ? '#3b4940' : '#773e2b', 128, 130, 105, 116)
+      oval('#1e191b', 128, 194, 72, 50)
+      oval('#c2a276', 128, 148, 41, 20)
+      oval('#201716', 128, 87, cameo ? 51 : 40, 57)
+      if (cameo) oval('#211916', 155, 53, 30, 27)
+      oval('#a47459', 120, 101, 32, 42)
+      oval('#714739', 133, 104, 19, 34)
+      rect('#271f20', 92, 92, 15, 6)
+      rect('#211416', 124, 92, 15, 6)
+      rect('#502818', 109, 122, 19, 3)
+      for (let j = 0; j < 5000; j++) rect('#d8ac671c', rand() * 256, rand() * 256, 2, 1)
+      break
+    }
     case 'window':
     case 'landscape': {
       const sky = ctx.createLinearGradient(0, 0, 0, h)

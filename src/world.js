@@ -1,4 +1,4 @@
-import { arrange } from './plan.js?v=3'
+import { arrange } from './plan.js?v=6'
 // All mutable state, including the random stream, lives in the save.
 export function random(g) {
   g.rng = (Math.imul(1664525, g.rng) + 1013904223) >>> 0
@@ -10,6 +10,12 @@ export const door = (g, a, b) => g.doors[edge(a, b)]
 export const room = (g, id = g.at) => g.rooms[id]
 export const name = (g, id) => room(g, id).name
 
+export function crossingTime(a, b) {
+  return a.layout.height >= 5.9 || b.layout.height >= 5.9 ? 2 : 0
+}
+function acoustics(r) {
+  return r.type === 'ballroom' || r.type === 'baths' ? -0.25 : r.type === 'library' ? 0.5 : 0
+}
 // Weighted paths serve both travel and sound propagation. Return the first
 // step as well as total cost so narration never names a distant unseen room.
 export function route(g, from, to, sound = false) {
@@ -25,7 +31,9 @@ export function route(g, from, to, sound = false) {
       if (seen.has(id)) continue
       const shut = door(g, id, p.id)?.state !== 'open' && door(g, id, p.id)
       const stairs = room(g, id).floor !== room(g, p.id).floor
-      const cost = sound ? 1 + (shut ? 2 : 0) + Number(stairs) : (stairs ? 14 : 7) + (shut ? 3 : 0)
+      const cost = sound
+        ? 1 + (shut ? 2 : 0) + Number(stairs) + acoustics(room(g, id)) + acoustics(room(g, p.id))
+        : crossingTime(room(g, p.id), room(g, id)) + (stairs ? 14 : 7) + (shut ? 3 : 0)
       queue.push({ id, first: p.first || id, cost: p.cost + cost })
     }
   }
@@ -42,6 +50,72 @@ export const items = {
 }
 export const list = (words) => new Intl.ListFormat('en', { type: 'conjunction' }).format(words)
 
+function extensions(g) {
+  for (const [id, title, type, text, hide] of [
+    [
+      'winter',
+      'Winter garden',
+      'winter',
+      'Rain patters overhead. Palms lean across a path to the indoor baths.',
+      'palms',
+    ],
+    [
+      'baths',
+      'Indoor baths',
+      'baths',
+      'Blue tiles descend into still water. A narrow path skirts the edge.',
+      'screen',
+    ],
+    [
+      'club',
+      'Billiard room',
+      'club',
+      'A single red ball rests on the green baize. A service door leads to the kitchen.',
+      'table',
+    ],
+    [
+      'bar',
+      'Cocktail lounge',
+      'bar',
+      'The mirror behind the long bar is silvered with age. Music stands lie stacked by the ballroom doors.',
+      'bar',
+    ],
+    [
+      'bridge2',
+      'Portrait gallery',
+      'gallery',
+      'A narrow collection of family portraits connects the two wings.',
+      'curtain',
+    ],
+    [
+      'bridge3',
+      'Tea salon',
+      'salon',
+      'A row of cold teapots marks the passage across the light well.',
+      'table',
+    ],
+    ['bridge4', 'Orchid walk', 'winter', 'Behind the glass, a forest of potted orchids.', 'palms'],
+    ['bridge5', 'Sky lounge', 'salon', 'Rain streaks the glass above the old estate.', 'chair'],
+  ]) {
+    g.rooms[id] ??= {
+      name: title,
+      type,
+      text,
+      hide,
+      links: [],
+      loose: [],
+      lit: true,
+      floor: id.startsWith('bridge') ? Number(id.at(-1)) : 1,
+      objects: ['cabinet', 'writing desk'].map((label) => ({
+        label,
+        open: false,
+        searched: false,
+        stash: [],
+        note: '',
+      })),
+    }
+  }
+}
 export function generate(seed) {
   const g = {
     version: 3,
@@ -416,16 +490,17 @@ export function generate(seed) {
     room(g, id).text +=
       ' A service lift serves floors 0–5. The basement is 0, reception is 1. Try “ride lift to 4”.'
 
+  extensions(g)
   // Distinct key destinations across the wings and service circuits.
   const guestAt = (f) => String(f * 100 + 7 + Math.floor(random(g) * 26))
   const circuit = (i) => 's' + i + Math.floor(random(g) * 6)
   const extra = [
-    [guestAt(4), guestAt(5), circuit(2)],
+    [guestAt(4), guestAt(5), circuit(2), 'bar', 's20'],
     [circuit(1), circuit(0), 'p43'],
-    [guestAt(3), guestAt(5), circuit(5)],
+    [guestAt(3), guestAt(5), circuit(5), 'bridge2', 'bridge5'],
     [circuit(0), circuit(4), 'p35'],
-    [guestAt(2), guestAt(4), circuit(3)],
-    [guestAt(5), guestAt(3), circuit(5)],
+    [guestAt(2), guestAt(4), circuit(3), 'baths', 'winter'],
+    [guestAt(5), guestAt(3), circuit(5), 'club', 'bridge3', 'bridge4'],
   ]
   // The register gives broad leads. Signed work slips identify exact containers.
   const used = new Set()
@@ -472,6 +547,7 @@ export function generate(seed) {
 // Coordinates are room-local metres. Derive decoration independently of AI RNG.
 // Furnishing also upgrades earlier runs while keeping their item locations.
 export function furnish(g) {
+  extensions(g)
   g.view = { turn: 0 }
   for (const [id, r] of Object.entries(g.rooms)) {
     const decor = { rng: g.seed }
@@ -496,7 +572,7 @@ export function furnish(g) {
 // Preserve discovered objects, dropped items, the keeper and the active run.
 // The first release lacked the extra rooms. Populate those with empty furniture.
 export function migrate(g) {
-  if (g.version === 3) return g
+  if (g.version === 3 && g.estate) return g
   if (g.version === 1) {
     const expanded = generate(g.seed)
     for (const [id, r] of Object.entries(expanded.rooms))
@@ -514,6 +590,7 @@ export function migrate(g) {
   g.keeper.last = null
   g.focus = ''
   furnish(g)
+  if (g.field) g.field.blocked = {}
   for (const [id, memory] of Object.entries(g.seen)) {
     memory.doors = Object.fromEntries(g.rooms[id].links.map((x) => [x, door(g, id, x)?.state]))
   }

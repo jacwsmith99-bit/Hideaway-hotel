@@ -1,5 +1,8 @@
 // One metre scale. Local north is -Z. A quarter turn rotates a room clockwise.
 export const rise = 4.6
+// A full extra storey over reception houses the public galleries.
+export const heightAt = (f) => rise * (f + (f >= 2 ? 1 : 0))
+export const stairRun = (f) => (f === 1 ? 7.2 : 3.6)
 export const liftX = 7.55
 export const directions = [
   [0, -1],
@@ -35,7 +38,7 @@ export function arrange(g) {
     Object.assign(L, {
       x,
       z,
-      y: rise * r.floor,
+      y: heightAt(r.floor),
       rotation,
       width: rotation % 2 ? D : W,
       length: rotation % 2 ? W : D,
@@ -73,52 +76,103 @@ export function arrange(g) {
     if (state) g.doors[key(a, b)] = original[key(a, b)] || { state }
   }
   // Ground level. The stair rooms share their north wall with both flights.
-  place('lobby', 0, 0, 12, 16)
+  // The two stair cores flank the original glazed entrance. Clear the
+  // entire volume above this level for the ballroom and reception gallery.
+  place('lobby', 0, 12, 24, 20)
   place('west', -11, -3, 10, 10)
-  place('east', 11, 0, 10, 16)
-  place('office', -11, 5, 10, 6)
-  place('luggage', -21, -3)
-  place('dining', 0, 13, 12, 10)
-  place('kitchen', 11, 13)
-  join('lobby', 'west', null, -3)
-  join('lobby', 'east', null, 3)
+  place('east', 11, -3, 10, 10)
+  place('office', -18, 7, 12, 10)
+  place('luggage', -20, -3, 8, 10)
+  place('dining', 0, 30, 24, 16)
+  place('kitchen', 19, 30, 14, 16)
+  join('lobby', 'west')
+  join('lobby', 'east')
   join('lobby', 'office', 'closed')
   join('lobby', 'dining')
   join('west', 'luggage', 'closed', -2)
-  join('east', 'kitchen', 'closed')
-  join('dining', 'kitchen', null, 2.5)
+  join('dining', 'kitchen', null, 2)
   const row = (ids, x, z, step = 10) => {
     ids.forEach((id, i) => {
       place(id, x + i * step, z)
       if (i) join(ids[i - 1], id, undefined, 2.4)
     })
   }
-  row(['s22', 's21', 's20'], -31, 13)
-  row(['s23', 's24', 's25'], -31, 23)
-  join('s20', 'dining', null, 2.4)
+  place('s20', -27, 23, 30, 22)
+  place('s21', -47, 18, 10, 12)
+  place('s22', -47, 29, 10, 10)
+  place('s23', -47, 42, 10, 16)
+  place('s24', -34, 42, 16, 16)
+  place('s25', -19, 42, 14, 16)
+  join('s20', 's21', null, 2)
+  join('s21', 's22', null, 3)
+  join('s20', 'dining', null, 1)
   join('s22', 's23', null, 3)
+  join('s23', 's24', null, 3)
+  join('s24', 's25', null, 3)
   join('s25', 's20', null, 3)
-  join('office', 's20', 'closed', 3)
-  place('yard', 0, 23, 12, 10)
-  place('gate', 0, 33, 12, 10, 2)
-  place('garage', 11, 33, 10, 10, 2)
-  place('shed', 11, 23)
-  join('yard', 'dining', 'closed', -3)
+  join('office', 's20', 'closed', -3.7)
+  place('yard', 0, 44, 24, 12)
+  place('gate', 0, 55, 24, 10, 2)
+  place('garage', 17, 55, 10, 10, 2)
+  place('shed', 17, 44, 10, 12)
+  join('yard', 'dining', 'closed')
   join('gate', 'yard')
   join('gate', 'garage', null, 2.6)
   join('yard', 'shed', 'closed', 2.6)
   join('shed', 'kitchen', 'closed', 3)
-  row(['s30', 's31', 's32'], 21, 23)
-  row(['s35', 's34', 's33'], 21, 33)
+  row(['s30', 's31', 's32'], 27, 45)
+  row(['s35', 's34', 's33'], 27, 55)
   join('shed', 's30', null, 2.7)
   join('garage', 's35', 'closed', 2.7)
   join('s32', 's33', null, 3)
-  row(['s42', 's41', 's40'], -31, 33)
-  row(['s43', 's44', 's45'], -31, 43)
+  row(['s42', 's41', 's40'], -37, 55)
+  row(['s43', 's44', 's45'], -37, 65)
   join('s40', 'gate', null, 2.5)
   join('s42', 's43', null, 3)
   join('s45', 's40', null, 3)
   join('s25', 's40', 'closed', 3)
+  place('winter', 19, 12, 14, 20)
+  place('baths', 36, 12, 20, 20)
+  place('club', 33, 30, 14, 16)
+  join('east', 'winter', 'closed')
+  join('lobby', 'winter', null, 3)
+  join('winter', 'kitchen', 'closed', 4)
+  join('winter', 'baths', null, 4)
+  join('baths', 'club', 'closed', 4)
+  join('club', 'kitchen', 'closed')
+  join('s25', 'yard', 'closed')
+  place('bar', -33, 5, 18, 14)
+  join('office', 'bar', 'closed', 2)
+  join('bar', 's20', null, 6)
+  R.lobby.text =
+    'A double-height hall of veined marble. The grand staircase climbs to a gallery above the front doors. A red runner leads to the dining room.'
+  R.dining.text =
+    'White linen, tarnished silver and twelve tables set for a midnight supper. The central aisle leads to the courtyard.'
+  Object.assign(R.s20, {
+    type: 'ballroom',
+    hide: 'velvet curtain',
+    text: 'Six chandeliers hang over the empty parquet. Wine-red curtains part around the orchestra stage. The dance floor offers no cover.',
+  })
+  Object.assign(R.s25, {
+    type: 'library',
+    hide: 'bookcase',
+    text: 'Two storeys of books rise above a shaded reading desk. A garden door opens onto the courtyard.',
+  })
+  R.s21.type = 'music'
+  R.s21.text = 'An upright piano stands in a small rehearsal room just off the ballroom.'
+  R.s24.type = 'cards'
+  for (const [id, h] of Object.entries({
+    lobby: 8.85,
+    s20: 8.55,
+    dining: 5.9,
+    s25: 6.8,
+    winter: 7,
+    baths: 7,
+    kitchen: 4.2,
+    bar: 4.9,
+    club: 4.8,
+  }))
+    R[id].layout.height = h
   // Basement and attic.
   for (const [left, right] of [
     ['laundry', 'basement'],
@@ -152,7 +206,8 @@ export function arrange(g) {
   join('s00', 's10', null, 3)
   join('s05', 's15', null, 3)
   join('s02', 's12', null, 3)
-  // Twin long wings. Door offsets line up with the centres of 8 m bays.
+  // Shared cores, then staggered corridors with unequal bays. Each floor
+  // gets a different cross-passage, with a loop or a blind end beyond it.
   for (let f = 2; f <= 5; f++) {
     const w = 'w' + f,
       e = 'e' + f,
@@ -160,9 +215,22 @@ export function arrange(g) {
       h = (i) => 'h' + f + i
     const west = [w, h(0), h(1), h(2), h(3)],
       east = [e, m, h(6), h(5), h(4)]
+    const style = (g.seed + f) % 4
+    const bridgeAt = [1, 2, 3, 2][style]
+    const spans = [
+      [16, 16, 16, 16],
+      [14, 20, 14, 18],
+      [18, 14, 20, 16],
+      [20, 18, 16, 20],
+    ][style]
+    const end = 8 + spans.reduce((a, b) => a + b, 0)
     for (const wing of [west, east]) {
+      let z = -8
       wing.forEach((id, i) => {
-        place(id, wing === west ? -12 : 12, 16 * i, 4, 16)
+        const depth = i ? spans[i - 1] : 16
+        const offset = i ? (i + style + (wing === east ? 1 : 0)) % 3 : 0
+        place(id, (wing === west ? -1 : 1) * (12 + offset), z + depth / 2, 4, depth)
+        z += depth
         if (i) join(wing[i - 1], id)
       })
     }
@@ -171,36 +239,70 @@ export function arrange(g) {
       cross = 'p' + f + 5
     place(lounge, -5, -4, 10, 8)
     place(service, 5, -4, 10, 8)
-    place(cross, 0, 68, 20, 8)
+    place(cross, 0, end - 4, R[h(3)].layout.x * -1 + R[h(4)].layout.x - 4, 8)
+    R[cross].layout.x = (R[h(3)].layout.x + R[h(4)].layout.x) / 2
     join(w, lounge, 'closed')
     join(lounge, service, null, 2.4)
     join(service, e, 'closed')
     join(h(3), cross, 'closed')
-    join(cross, h(4), 'closed')
+    if (style !== 1) join(cross, h(4), 'closed')
     R[service].text = R[service].text.replace('central gallery', 'reading lounge')
     if (R.linen.floor === f) {
       place('linen', 6, 4, 8, 8)
       join(e, 'linen', 'closed')
     }
-    const bays = []
+    const bridge = 'bridge' + f
+    const left = R[west[bridgeAt]].layout,
+      right = R[east[bridgeAt]].layout
+    const bridgeZ = left.z - left.D / 4
+    place(bridge, (left.x + right.x) / 2, bridgeZ, right.x - left.x - 4, left.D / 2)
+    join(west[bridgeAt], bridge, style === 2 ? 'closed' : null)
+    join(bridge, east[bridgeAt], style === 3 ? 'closed' : null)
+    let n = 0
     for (const [wing, sign] of [
       [west, -1],
       [east, 1],
     ]) {
       for (let j = 0; j < 5; j++)
-        for (const dz of [-4, 4])
+        for (const half of [-1, 1])
           for (const side of [sign, -sign]) {
-            if (side !== sign && (j === 0 || (j === 4 && dz === 4))) continue
-            bays.push([wing[j], 12 * sign + 6 * side, 16 * j + dz, side])
+            if (
+              side !== sign &&
+              (j === 0 || (j === 4 && half === 1) || (j === bridgeAt && half === -1))
+            )
+              continue
+            const hall = wing[j],
+              L = R[hall].layout
+            const id = String(f * 100 + ++n),
+              guest = R[id]
+            const depth = side === sign ? (guest.type === 'suite' || f === 5 ? 11 : 7) : 7
+            const length = j === 4 ? (half === -1 ? L.D - 8 : 8) : L.D / 2
+            const z = L.z + (half * (L.D - length)) / 2
+            place(id, L.x + (2 + depth / 2) * side, z, depth, length, side === 1 ? 1 : 3)
+            join(hall, id, 'locked')
+            if (f === 5 && side === sign && guest.type !== 'twin') {
+              guest.type = 'suite'
+              guest.text = guest.text.replace(
+                'A double bed nearly fills the room.',
+                'A wide bed faces a velvet sofa.',
+              )
+            }
+            if (depth < 11 && guest.type === 'suite') {
+              guest.type = 'double'
+              guest.text = guest.text.replace(
+                'A wide bed faces a writing alcove.',
+                'A double bed nearly fills the room.',
+              )
+            }
           }
     }
-    // Keep one unoccupied service bay per wing, varying its position by seed.
-    for (const offset of [17, 0]) bays.splice(offset + 3 + ((g.seed + f + offset) % 12), 1)
-    bays.forEach(([hall, x, z, side], i) => {
-      const id = String(f * 100 + i + 1)
-      place(id, x, z, 8, 8, side === 1 ? 1 : 3)
-      join(hall, id, 'locked')
-    })
+    // Interconnecting rooms let guests bypass a watched length of hall.
+    for (const wing of [west, east]) {
+      const pair = R[wing[1 + (style % 3)]].links.filter(
+        (x) => /^\d/.test(x) && Math.abs(R[x].layout.x) > 14,
+      )
+      if (pair.length === 2) join(pair[0], pair[1], 'locked', -1)
+    }
     for (const id of [...west, ...east]) {
       const nums = R[id].links.filter((k) => /^\d/.test(k))
       R[id].text = 'The carpet is worn thin outside rooms ' + nums[0] + '–' + nums.at(-1) + '.'
@@ -222,12 +324,12 @@ export function arrange(g) {
     const L = r.layout
     if (/^\d/.test(id)) {
       const flip = L.flip
-      r.objects[0].pos = [flip * (r.type === 'twin' ? 1.99 : 1.42), -3, 0]
-      r.objects[1].pos = [-flip * 3.48, -0.65, (flip * Math.PI) / 2]
-      if (r.objects[2]) r.objects[2].pos = [flip * 3.48, 1.5, (-flip * Math.PI) / 2]
+      r.objects[0].pos = [flip * (r.type === 'twin' ? 1.99 : 1.42), -L.length / 2 + 1, 0]
+      r.objects[1].pos = [-flip * (L.width / 2 - 0.52), -0.65, (flip * Math.PI) / 2]
+      if (r.objects[2]) r.objects[2].pos = [flip * (L.width / 2 - 0.52), 1.5, (-flip * Math.PI) / 2]
     } else if (id === 'lobby') {
-      r.objects[0].pos = [0, 1.8, Math.PI]
-      r.objects[1].pos = [-5.84, 2.15, Math.PI / 2]
+      r.objects[0].pos = [0, 6.25, Math.PI]
+      r.objects[1].pos = [-11.84, 5.6, Math.PI / 2]
     } else {
       r.objects.forEach((o, i) => {
         const sign = i ? 1 : -1
@@ -243,6 +345,7 @@ export function arrange(g) {
       })
     }
   }
+  g.estate = 1
   g.version = 3
   return g
 }

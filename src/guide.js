@@ -1,5 +1,6 @@
-import { room, name, items, door, route, list, random, edge } from './world.js?v=3'
-import { noise, sound } from './keeper.js?v=5'
+import { viewpoints } from './estate.js?v=6'
+import { room, name, items, door, route, list, random, edge } from './world.js?v=6'
+import { noise, sound } from './keeper.js?v=6'
 
 const needs = Object.keys(items)
 const jobs = ['porter', 'electrician', 'cashier', 'mechanic', 'watchman', 'locksmith']
@@ -257,6 +258,8 @@ export function fixtures(g) {
   const actions = []
   if (id === 'lobby')
     actions.push('read register', !f.key && 'take master key', 'ring bell', 'call 204')
+  for (const spot of Object.keys(viewpoints[id] || {}))
+    if (spot !== g.view.spot) actions.push('go to ' + spot)
   if (guest || id === 'office') actions.push(r.broken ? 'repair phone' : 'call reception')
   if (guest) actions.push('set alarm', 'look out window')
   if (r.incident != null) actions.unshift(investigate[r.incident])

@@ -26,14 +26,14 @@ function visit(g, id) {
 test('500 seeds have reachable objectives, consistent doors and leads', () => {
   for (let seed = 0; seed < 500; seed++) {
     const g = start(seed)
-    assert.equal(Object.keys(g.rooms).length, 232)
+    assert.equal(Object.keys(g.rooms).length, 240)
     const seen = new Set(['lobby'])
     for (const id of seen)
       for (const next of room(g, id).links) {
         assert.ok(room(g, next).links.includes(id))
         seen.add(next)
       }
-    assert.equal(seen.size, 232)
+    assert.equal(seen.size, 240)
     assert.deepEqual(
       Object.values(g.rooms)
         .flatMap((r) => r.objects.flatMap((o) => o.stash))

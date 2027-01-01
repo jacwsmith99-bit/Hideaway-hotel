@@ -1,8 +1,9 @@
-import { rise, liftX, worldPoint } from './plan.js?v=3'
-import { travel, track, motion, viaLift } from './travel.js?v=3'
+import { decorate, viewpoints } from './estate.js?v=6'
+import { heightAt, liftX, worldPoint } from './plan.js?v=6'
+import { travel, track, motion, viaLift } from './travel.js?v=6'
 import * as T from '../vendor/three.module.min.js'
-import { texture } from './textures.js'
-import { edge, door, room, name } from './world.js?v=3'
+import { texture } from './textures.js?v=6'
+import { edge, door, room, name } from './world.js?v=6'
 
 const pi = Math.PI,
   brass = 0xc7924d,
@@ -112,7 +113,7 @@ export function createView(canvas) {
     const wood = mat(0xb99d87, 'wood'),
       shine = mat(r.lit ? 0xffdfa1 : 0x372e25, '', 1, 1, true)
     const panel = mat([0x758b7d, 0xc6a49c, 0x9f9369, 0x82949b, 0xb2a185][style], 'paper', 2, 1)
-    const H = lobby ? 4.3 : 3.15
+    const H = L.height || 3.15
     function point(p, x, y, z, color, strength, range) {
       const l = new T.PointLight(color, strength, range, 1.7)
       l.position.set(x, y, z)
@@ -126,7 +127,7 @@ export function createView(canvas) {
         H - 0.85,
         hall ? -2 : lobby ? 0.1 : -0.9,
         outside ? 0x91cfea : service ? 0xbde4d8 : 0xffcb8f,
-        lobby ? 26 : 12,
+        L.height ? 52 : 12,
         12,
       )
       if (hall)
@@ -226,7 +227,9 @@ export function createView(canvas) {
         }
         const isLift = target === 'lift',
           stair = !isLift && r.floor !== room(g, target).floor
-        const half = isLift ? 1 : state ? 0.59 : 0.78
+        const grand =
+          !isLift && !state && !stair && r.layout.height && room(g, target).layout.height
+        const half = grand ? 1.45 : isLift ? 1 : state ? 0.59 : 0.78
         span(from, x - half)
         from = x + half
         if (!outside) {
@@ -281,14 +284,23 @@ export function createView(canvas) {
       d,
       mat(
         outside ? 0x4f5954 : 0xffffff,
-        service ? 'tile' : outside ? 'plaster' : 'boards',
+        lobby
+          ? 'marble'
+          : id === 's20'
+            ? 'parquet'
+            : service || id === 'baths' || r.type === 'winter'
+              ? 'tile'
+              : outside
+                ? 'plaster'
+                : 'boards',
         w / 2,
         d / 2,
       ),
     )
     if (!outside) {
       box(scene, 0, H + 0.06, 0, w, 0.12, d, mat(0xd4c9ab, 'plaster'))
-      if (!service) rug(scene, 0, 0, hall ? 1.65 : w * 0.58, d - 0.8)
+      if (!service && !L.height && r.type !== 'winter')
+        rug(scene, 0, 0, hall ? 1.65 : w * 0.58, d - 0.8)
       for (let z = hall ? -5 : 0; z <= (hall ? 5 : 0); z += 5) {
         tube(scene, 0, H - 0.11, z, 0.32, 0.11, dark)
         ball(scene, 0, H - 0.22, z, 0.24, 0.14, 0.24, shine)
@@ -335,29 +347,27 @@ export function createView(canvas) {
       framed(walls[flip === 1 ? 1 : 3], -2 * flip, 1.9, 0.095, 1.3, 1.45, 'window')
       if (r.lit) point(scene, flip * (w / 2 - 0.55), 2, -2, 0x80b5e4, 4, 4)
     }
-    if (lobby) {
-      framed(walls[0], 0, 1.8, 0.12, 3.45, 3.45, 'window')
-      plaque(walls[0], 0, 3.68, 0.18, 'Hideaway Hotel', 2.55)
-      if (r.lit) point(scene, 0, 2.3, -4, 0x8fbef8, 14, 6)
-      for (const a of [-1, 1]) {
-        const p = group(scene, a * 3.18, 0, -1.75)
-        tube(p, 0, H / 2, 0, 0.235, H, wood)
-        for (const y of [0.2, 1, 3.8, 4.12]) tube(p, 0, y, 0, 0.31, 0.13, brass)
-        box(p, 0, 0.52, 0, 0.7, 1.04, 0.7, wood)
-        const sofa = group(scene, a * 3.25, 0, -3.78, -a * 0.39)
-        box(sofa, 0, 0.44, 0, 1.9, 0.45, 0.86, 0x722423, true)
-        box(sofa, 0, 0.8, -0.37, 1.9, 0.95, 0.27, 0x6b2723)
-        for (const b of [-1, 1]) box(sofa, b * 0.88, 0.64, 0, 0.24, 0.42, 0.92, 0x511b19)
-      }
-      tube(scene, 0, H - 0.6, -1, 0.024, 1.2, brass)
-      for (let j = 0; j < 8; j++) {
-        const arm = group(scene, 0, H - 1.21, -1, (j * pi) / 4)
-        box(arm, 0.42, 0, 0, 0.86, 0.044, 0.044, brass)
-        tube(arm, 0.84, 0.08, 0, 0.085, 0.18, brass)
-        ball(arm, 0.84, 0.24, 0, 0.1, 0.16, 0.1, shine)
-      }
-      if (r.lit) point(scene, 0, 1.5, 2.6, 0xffc675, 4, 4)
-    }
+    decorate(r, id, {
+      scene,
+      walls,
+      w,
+      d,
+      H,
+      group,
+      box,
+      tube,
+      ball,
+      mat,
+      point,
+      floor,
+      framed,
+      plaque,
+      shadow,
+      rug,
+      lamp,
+      wood,
+      shine,
+    })
     function token(p, item, x, y, z) {
       if (item.includes('key')) {
         tube(p, x, y, z, 0.054, 0.024, brass)
@@ -565,7 +575,7 @@ export function createView(canvas) {
       box(p, 0, 0.51, 2.22, 2.23, 0.1, 0.12, brass)
     } else if (
       frontFree &&
-      (['office', 'luggage', 'linen', 'workshop', 'shed', 's51', 's54', 's25'].includes(id) ||
+      (['office', 'luggage', 'linen', 'workshop', 'shed', 's51', 's54'].includes(id) ||
         /^p\d[15]/.test(id))
     ) {
       for (let i = -1; i <= 1; i++) {
@@ -647,7 +657,7 @@ export function createView(canvas) {
         for (let j = 0; j < 12; j++) {
           const sign = L.rotation === 2 ? -1 : 1
           const X = sign * ((j - 6) * 7 - L.x),
-            Z = sign * (51 + (j % 3) * 2 - L.z)
+            Z = sign * (73 + (j % 3) * 2 - L.z)
           tube(scene, X, 2, Z, 0.17, 5, 0x211d19)
           mesh(scene, shade, X, 4, Z, 1.7, 4, 1.7, 0x132622)
         }
@@ -685,7 +695,7 @@ export function createView(canvas) {
         if (!g.gate) box(scene, 0, 1.21, -3.55, 3.7, 0.055, 0.055, brass)
       }
     }
-    if (id === 'dining' || r.type === 'lounge') {
+    if (r.type === 'lounge') {
       for (const a of [-1, 1]) {
         const p = group(scene, a * 1.6, 0, -1.8)
         tube(p, 0, 0.43, 0, 0.13, 0.86, dark)
@@ -705,7 +715,23 @@ export function createView(canvas) {
     pos.set(
       0,
       lobby ? 1.59 : 1.55,
-      hall ? (title ? 6 : 1.5) : lobby ? 3.36 : L.stair ? 0 : Math.min(2.7, d / 2 - 1.12),
+      hall
+        ? title
+          ? 6
+          : 1.5
+        : lobby
+          ? 8.55
+          : id === 's20'
+            ? 8
+            : id === 'dining'
+              ? 6.45
+              : r.type === 'suite'
+                ? 4.6
+                : L.height
+                  ? d * 0.36
+                  : L.stair
+                    ? 0
+                    : Math.min(2.7, d / 2 - 1.12),
     )
     // After leaving a bedroom, settle beside its actual door. Walking to the
     // centre of the hall first would force an extra U-turn on the way out.
@@ -720,6 +746,13 @@ export function createView(canvas) {
       lobby ? 0.85 : L.stair ? 1.28 : 1,
       hall || pos.z < 0 ? pos.z - 5 : L.stair ? -5 : -1.7,
     )
+    if (L.height) camera.lookAt(0, lobby ? 2.93 : id === 's20' ? 2.95 : 1.95, -d / 2)
+    if (title && lobby) {
+      pos.set(3.65, 1.72, 5.05)
+      camera.lookAt(0, 3.65, -5)
+    }
+    if (id === 'baths') pos.x = 6.7
+    if (id === 'baths') camera.lookAt(0, 1, -6)
     if (hall) {
       for (const z of [-5.8, -2.25, 2.25, 5.8]) {
         for (const side of [-1, 1]) {
@@ -731,7 +764,23 @@ export function createView(canvas) {
     }
     if (!title && v.turn && !v.door) {
       pos.y = 1.52
-      camera.rotation.set(-0.08, sides[v.turn], 0, 'YXZ')
+      camera.rotation.set(id === 'dining' ? 0.035 : -0.08, sides[v.turn], 0, 'YXZ')
+    }
+    if (id.startsWith('bridge')) {
+      const side = entry?.[0] === 1 ? 1 : -1
+      pos.set(side * (w / 2 - 1.85), 1.55, 1.45)
+      camera.lookAt(0, 1.35, -0.5)
+      camera.rotation.reorder('YXZ')
+      camera.rotation.y += sides[v.turn]
+    }
+    if (v.spot && viewpoints[id]?.[v.spot]) {
+      const [x, y, z, a, b, c] = viewpoints[id][v.spot]
+      pos.set(x, y + 1.55, z)
+      camera.lookAt(a, b, c)
+      if (v.turn) {
+        camera.rotation.reorder('YXZ')
+        camera.rotation.y += sides[v.turn]
+      }
     }
     if (!title && v.door && portals[v.door]) {
       const [s, x] = portals[v.door]
@@ -761,6 +810,18 @@ export function createView(canvas) {
       if (hiding === 'bed') {
         pos.set(r.type === 'twin' ? 0.9 : 0, 0.18, -d / 2 + 2.44)
         camera.lookAt(0, 0.27, d / 2)
+      } else if (id === 's20') {
+        pos.set(-6, 0.98, -7.7)
+        camera.lookAt(0, 1.4, 1)
+      } else if (id === 'lobby') {
+        pos.set(1, 0.83, 7.45)
+        camera.lookAt(0, 1.8, -4)
+      } else if (id === 'dining') {
+        pos.set(-5.3, 0.7, 4.55)
+        camera.lookAt(0, 1, 0)
+      } else if (id === 'baths') {
+        pos.set(7.8, 1, 7.4)
+        camera.lookAt(0, 1, 0)
       } else if (closet) {
         const [x, z, a] = closet.pos
         pos.set(x + Math.sin(a) * 0.55, 1.42, z)
@@ -782,7 +843,7 @@ export function createView(canvas) {
       (!active && !title && g.view.peek === id && g.keeper.at === id && (g.light || r.lit))
     ) {
       if (!hiding) {
-        pos.set(0, 1.56, lobby ? 1.02 : d / 2 - 1)
+        pos.set(0, 1.56, lobby ? 4.9 : d / 2 - 1)
         camera.lookAt(0, 1.46, -1)
       }
       const dir = camera.getWorldDirection(new T.Vector3())
@@ -844,12 +905,16 @@ export function createView(canvas) {
   }
   function tower(x, f) {
     const { p, slab } = structure()
-    p.position.set(x, f * rise, -8)
+    const rise = heightAt(f + 1) - heightAt(f)
+    p.position.set(x, heightAt(f), -8)
+    const count = f === 1 ? 24 : 12,
+      run = count * 0.3
+    const depth = run + 2.02
     const half = rise / 2
     for (const sign of [-1, 1]) {
-      slab(sign * 1.93, half, -2.81, 0.14, rise, 5.62, 0x70634b)
-      for (let i = 0; i < 12; i++) {
-        const h = ((sign === -1 ? i + 1 : 24 - i) * rise) / 24
+      slab(sign * 1.93, half, -depth / 2, 0.14, rise, depth, 0x70634b)
+      for (let i = 0; i < count; i++) {
+        const h = ((sign === -1 ? i + 1 : 2 * count - i) * rise) / (2 * count)
         slab(sign * 0.92, h - 0.099, -0.15 - i * 0.3, 1.81, 0.198, 0.306, oak)
         slab(sign * 0.92, h + 0.006, -0.15 - i * 0.3, 1.23, 0.014, 0.301, 0x612421)
         slab(sign * 0.09, h + 0.45, -0.15 - i * 0.3, 0.035, 0.9, 0.035, brass)
@@ -857,17 +922,21 @@ export function createView(canvas) {
       slab(
         sign * 0.09,
         0.99 + (sign < 0 ? 0 : half) + half / 2,
-        -1.8,
+        -run / 2,
         0.085,
         0.09,
-        Math.hypot(half, 3.6),
+        Math.hypot(half, run),
         brass,
-      ).rotation.x = -sign * Math.atan2(half, 3.6)
+      ).rotation.x = -sign * Math.atan2(half, run)
     }
-    slab(0, half, -5.65, 4, rise, 0.14, 0x655641)
-    slab(0, half - 0.08, -4.6, 3.83, 0.16, 2, oak)
+    slab(0, half, -depth, 4, rise, 0.14, 0x655641)
+    slab(0, half - 0.08, -run - 1, 3.83, 0.16, 2, oak)
     slab(0, half + 0.7, -0.09, 0.22, rise + 1.4, 0.16, dark)
     slab(0, rise - 0.49, -0.01, 3.83, 0.98, 0.12, oak)
+    if (f === 1) {
+      slab(0, rise, -7.43, 4, 0.14, 3.64, 0x655641)
+      slab(0, 0, -7.43, 4, 0.14, 3.64, 0x655641)
+    }
     if (f === 0) {
       slab(0, 0, -2.8, 4, 0.16, 5.6, dark)
       slab(0.92, 0.52, 0, 1.78, 1.04, 0.1, oak)
@@ -879,9 +948,9 @@ export function createView(canvas) {
       slab(-0.92, rise + 0.52, 0, 1.78, 1.04, 0.1, oak)
     }
     const bulb = new T.PointLight(0xffcb86, 9, 7, 1.7)
-    bulb.position.set(0, half + 1.94, -4.68)
+    bulb.position.set(0, half + 1.94, -run - 1)
     p.add(bulb)
-    slab(0, half + 1.91, -5.47, 0.75, 0.17, 0.27, cream)
+    slab(0, half + 1.91, -depth + 0.18, 0.75, 0.17, 0.27, cream)
   }
   function lift() {
     const { p, slab } = structure()
@@ -971,7 +1040,7 @@ export function createView(canvas) {
   const angle = (a, b) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)))
   function draw(g, title = false, animated = true, done = () => {}) {
     cancelAnimationFrame(request)
-    const id = title ? 'h23' : g.at,
+    const id = title ? 'lobby' : g.at,
       r = room(g, id),
       v = title ? { turn: 0 } : g.view
     const prev = title || !animated ? null : last
@@ -1044,13 +1113,16 @@ export function createView(canvas) {
     }
     const outside = r.type === 'outside'
     building.background = new T.Color(outside ? 0x15232e : 0x080908)
-    building.fog = new T.FogExp2(outside ? 0x12232b : 0x0e1010, 0.061)
+    building.fog = new T.FogExp2(
+      outside ? 0x12232b : 0x0e1010,
+      r.layout.height || g.rooms[prev?.id]?.layout.height ? 0.03 : 0.053,
+    )
     const target = build(g, id, true, visible, riding, title)
     const towers = new Set()
     for (const x of visible) {
       if (x !== id) build(g, x, false, visible, riding && x === prev.id)
       const a = room(g, x)
-      if (a.layout.stair)
+      if (a.layout.stair && (x === id || x === prev?.id || x === preview))
         for (const f of [a.floor - 1, a.floor]) {
           const tag = a.layout.stair + ':' + f
           if (f >= 0 && f < 6 && !towers.has(tag)) {
@@ -1065,7 +1137,7 @@ export function createView(canvas) {
       new T.HemisphereLight(
         outside ? 0xaccfe4 : 0xd5d9ed,
         0x977763,
-        r.lit ? (outside ? 0.85 : 0.49) : 0.03,
+        r.lit ? (outside ? 0.85 : r.layout.height ? 0.76 : 0.49) : 0.03,
       ),
     )
     const spot = new T.SpotLight(0xfff2d6, g.light ? 22 : 0, 15, 0.48, 0.67, 1.5)
@@ -1079,8 +1151,8 @@ export function createView(canvas) {
         : riding
           ? 2450
           : moving
-            ? Math.min(2350, 700 + path.length * 63)
-            : Math.min(700, 260 + path.length * 83 + angle(start.yaw, target.yaw) * 65)
+            ? Math.min(3300, 700 + path.length * 63)
+            : Math.min(2500, 260 + path.length * 83 + angle(start.yaw, target.yaw) * 65)
     // Count displayed frames from the first browser callback. A shader compile,
     // keyboard resize or suspended tab must never consume the entire walk.
     let previousTime,

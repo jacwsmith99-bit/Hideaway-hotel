@@ -1,4 +1,4 @@
-import { liftX, normal, threshold, worldPoint, rise } from './plan.js?v=3'
+import { liftX, normal, threshold, worldPoint, stairRun } from './plan.js?v=6'
 
 const dist = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]))
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t)
@@ -20,14 +20,40 @@ function obstacles(r) {
     result.push([X - a, Z - b, X + a, Z + b])
   }
   if (r.type === 'lobby') {
-    rect(0, 1.8, 2.95, 0.88)
-    for (const s of [-1, 1]) rect(s * 3.18, -2.9, 1.39, 1.95)
-  } else if (r.type === 'dining' || r.type === 'lounge') {
+    rect(0, 6.25, 3, 0.9)
+    for (const s of [-1, 1]) {
+      rect(s * 5.6, 1.65, 0.96, 2.32)
+      rect(s * 5.55, -2, 0.8, 0.8)
+    }
+    rect(0, -4.9, 2.8, 4.95)
+    for (const s of [-1, 1]) for (const z of [-6, 0, 6]) rect(s * 7.7, z, 0.72, 0.72)
+  } else if (r.type === 'ballroom') {
+    rect(0, -9.6, 7.1, 1.8)
+    rect(0, -7.4, 2.25, 0.9)
+    for (const s of [-1, 1]) rect(s * 13.65, -2, 0.95, 1.7)
+    for (const x of [-11, 11]) for (const z of [-6, 0, 6]) rect(x, z, 0.75, 0.75)
+  } else if (r.type === 'library') {
+    rect(0, -3, 2.2, 1)
+  } else if (r.type === 'bar') {
+    rect(0, -4.4, 6.2, 1.32)
+  } else if (r.type === 'baths') {
+    rect(0, 0, 5.6, 6.6)
+  } else if (r.type === 'dining') {
+    for (const x of [-7.8, -2.85, 2.85, 7.8]) for (const z of [-4.6, 0, 4.6]) rect(x, z, 1.67, 1.7)
+  } else if (r.type === 'music') {
+    rect(0, -4, 1.7, 1.25)
+  } else if (r.type === 'winter') {
+    for (const x of [-1, 1])
+      for (const z of [-1, 0, 1]) rect(x * L.width * 0.26, z * L.length * 0.26, 0.75, 0.75)
+  } else if (r.type === 'club' || r.type === 'salon' || r.type === 'cards') {
+    for (const x of [-1, 1]) rect(x * L.width * 0.26, 0, 1.45, 1.92)
+  } else if (r.type === 'lounge') {
     for (const s of [-1, 1]) rect(s * 1.6, -1.8, 1.45, 1.57)
   } else if (r.type === 'garage') rect(0, -1.85, 1.82, 2.7)
   else if (['double', 'suite', 'twin'].includes(r.type))
-    rect(0, -2.55, r.type === 'twin' ? 1.84 : 1.24, 1.51)
+    rect(0, -L.length / 2 + 1.5, r.type === 'twin' ? 1.84 : 1.24, 1.51)
   else if (['Pond', 'Fountain', 'Pool terrace'].includes(r.name)) rect(0, -1.45, 1.86, 1.86)
+  if (r.type === 'suite') rect(0, 1.1, 1.8, 0.85)
   for (const o of r.objects) {
     if (o.label === 'reception desk') continue
     const [x, z] = o.pos
@@ -92,7 +118,38 @@ export function viaLift(g, from, to) {
     g.lift.stops.includes(to)
   )
 }
+// Floor-level approaches and elevated camera stops use the same route in
+// reverse. Never interpolate through the risers when turning on a landing.
 export function travel(g, from, to, start, end) {
+  function descent(r, p) {
+    const y = r.layout.y
+    if (p[1] < y + 2) return [p]
+    const path =
+      r.type === 'lobby'
+        ? [
+            [0, 4.6, -7.7],
+            [0, 0, -0.5],
+            [0, 0, 0.45],
+          ]
+        : r.type === 'ballroom'
+          ? [
+              [2.6, 0.85, -8.48],
+              [0, 0.85, -8.2],
+              [0, 0, -6.6],
+            ]
+          : null
+    return path ? [p, ...path.map(([x, h, z]) => worldPoint(r, x, h + eye, z))] : [p]
+  }
+  const exit = descent(g.rooms[from], start),
+    entry = descent(g.rooms[to], end)
+  if (from === to && exit.length > 1 && entry.length > 1) return [start, end]
+  return [
+    ...exit.slice(0, -1),
+    ...walk(g, from, to, exit.at(-1), entry.at(-1)),
+    ...entry.reverse().slice(1),
+  ]
+}
+function walk(g, from, to, start, end) {
   const a = g.rooms[from],
     b = g.rooms[to]
   if (from === to) return [start, ...local(a, start, end)]
@@ -107,8 +164,15 @@ export function travel(g, from, to, start, end) {
     points.push(level(a, x, z))
     if (a.floor !== b.floor) {
       const [u, , v] = threshold(b, from),
-        y = eye + (Math.min(a.floor, b.floor) + 0.5) * rise
-      points.push([x, y, -11.6], [x, y, -12.55], [u, y, -12.55], [u, y, -11.6], level(b, u, v))
+        y = eye + (a.layout.y + b.layout.y) / 2,
+        run = stairRun(Math.min(a.floor, b.floor))
+      points.push(
+        [x, y, -8 - run],
+        [x, y, -8.95 - run],
+        [u, y, -8.95 - run],
+        [u, y, -8 - run],
+        level(b, u, v),
+      )
     }
   }
   return [...points, after, ...local(b, after, end)]
@@ -139,7 +203,7 @@ const smooth = (x) => {
 }
 const near = (a, b) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a))
 export function motion(g, start, end) {
-  const moving = start.id !== end.id
+  const moving = start.id !== end.id || dist(start.position, end.position) > 4
   const points = travel(g, start.id, end.id, start.position, end.position)
   const path = track(points)
   const lift = viaLift(g, start.id, end.id)

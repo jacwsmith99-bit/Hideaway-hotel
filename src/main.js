@@ -7,9 +7,9 @@ import {
   choices,
   knownPath,
   searched,
-} from './guide.js?v=5'
-import { migrate, items, name, room, door, edge } from './world.js?v=3'
-import { start, command } from './game.js?v=5'
+} from './guide.js?v=6'
+import { migrate, items, name, room, door, edge } from './world.js?v=6'
+import { start, command } from './game.js?v=6'
 
 const $ = (id) => document.getElementById(id)
 const log = $('log'),
@@ -221,7 +221,7 @@ if (![1, 2, 3].includes(game?.version) || !game.rooms?.[game.at] || !Array.isArr
 if (game) prepare(migrate(game))
 resize()
 menu()
-import('./view.js?v=5')
+import('./view.js?v=6')
   .then(({ createView }) => {
     paint = createView($('scene'))
     refresh()
@@ -252,7 +252,7 @@ function offer(parent, c, title = c[0].toUpperCase() + c.slice(1)) {
 }
 function controls() {
   $('guide').hidden = !!game.outcome
-  $('place').textContent = place(game)
+  $('place').textContent = game.view.spot ? room(game).name + ' · ' + game.view.spot : place(game)
   $('book').textContent = 'Notebook · ' + game.bag.length + '/6'
   if (game.outcome) return
   const target = goal(game)
