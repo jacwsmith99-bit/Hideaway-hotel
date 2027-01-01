@@ -1,5 +1,5 @@
 import { lockStatus } from './entrance.js?v=11'
-import { firstPerson } from './firstperson.js?v=11'
+import { firstPerson } from './firstperson.js?v=12'
 import { checkIn } from './sections.js?v=11'
 import {
   location as place,

@@ -1,3 +1,4 @@
+import { noise } from '../src/keeper.js?v=11'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkIn, arrive, validate } from '../src/sections.js?v=11'
@@ -158,4 +159,47 @@ test('the same numbered door cannot award points on a return visit', () => {
   assert.equal(g.at, next.entry)
   assert.equal(g.score, score)
   assert.equal(g.solved, 1)
+})
+
+function guardedDoor(at, side = 0) {
+  const g = checkIn(5),
+    k = g.keeper
+  g.at = 'e1a'
+  k.at = at
+  const e = exitTo(g, at, g.at)
+  Object.assign(k.body, offset(e, 2, 2), { yaw: 0 })
+  Object.assign(g.walk, offset(e, -2.2, side), { yaw: Math.atan2(e.nx, e.nz), aspect: 2.2 })
+  noise(g, g.at, 5)
+  for (let i = 0; i < 80; i++) advance(g, {}, 0.04)
+  assert.equal(k.mode, 'wait')
+  assert.equal(k.body.path.length, 0)
+  return { g, e }
+}
+
+test('walking, running or crouching into a guarded multi-exit doorway springs the ambush', () => {
+  for (const at of ['h1a', 'e1b'])
+    for (const speed of ['walk', 'run', 'crouch'])
+      for (const fps of [25, 60, 120])
+        for (const side of [-0.36, 0, 0.36]) {
+          const { g, e } = guardedDoor(at, side)
+          if (e.d) e.d.state = 'open'
+          g.walk.crouch = speed === 'crouch'
+          for (let i = 0; i < fps * 3 && !g.injury; i++)
+            advance(g, { forward: 1, run: speed === 'run' }, 1 / fps)
+          assert.equal(g.injury, 1, [at, speed, fps, side].join(' '))
+          assert.equal(g.keeper.mode, 'evade')
+        }
+})
+test('a closed door stops the grab and backing off can dodge the step', () => {
+  const { g, e } = guardedDoor('h1a')
+  Object.assign(g.walk, offset(e, -0.36))
+  for (let i = 0; i < 12; i++) advance(g, { forward: 1 }, 0.04)
+  assert.equal(g.injury, 0)
+  assert.equal(g.keeper.mode, 'wait')
+  Object.assign(g.walk, offset(e, -1.2))
+  e.d.state = 'open'
+  for (let i = 0; i < 20 && g.keeper.mode === 'wait'; i++) advance(g, { forward: 1 }, 0.04)
+  assert.equal(g.keeper.mode, 'commit')
+  for (let i = 0; i < 12; i++) advance(g, { forward: -1, run: true }, 0.04)
+  assert.equal(g.injury, 0)
 })

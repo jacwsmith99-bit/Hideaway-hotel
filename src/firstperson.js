@@ -1,4 +1,4 @@
-import { advance, direction, focus, tell, use, waypoint } from './walk.js?v=11'
+import { advance, direction, focus, tell, use, waypoint } from './walk.js?v=12'
 import { room } from './world.js?v=11'
 import { current, consume, objective, unlock } from './puzzles.js?v=11'
 import { pad } from './sections.js?v=11'

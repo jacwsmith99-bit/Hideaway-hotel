@@ -493,6 +493,37 @@ function strike(g) {
   return 'He grabs you. Run!  ·  ' + g.injury + ' / 3 wounds'
 }
 
+// A prepared ambush beats the normal retreat reflex. Test each movement
+// sample, since a sprint can cross most of the opening between decisions.
+// Step only to our own jamb. Contact still requires clear sight and reach.
+function guardDoor(g, dx, dz) {
+  const k = g.keeper,
+    b = k.body,
+    p = g.walk
+  if (k.mode !== 'wait' || b.contact || p.grace > 0 || p.stair || Math.abs(b.y - p.y) > 0.35) return
+  for (const e of shape(g, k.at).exits) {
+    if (e.stair || e.d?.staff) continue
+    if (g.at !== k.at && ((e.d && e.d.state !== 'open') || blocked(g, k.at, e))) continue
+    if (g.at !== k.at && g.at !== e.to) continue
+    if (distance(b, e) > e.half + 1.2) continue
+    const depth = (p.x - e.x) * e.nx + (p.z - e.z) * e.nz
+    const side = (p.z - e.z) * e.nx - (p.x - e.x) * e.nz
+    if (Math.abs(depth) > 2.5 || Math.abs(side) > e.half + 0.25 || !sees(g)) continue
+    const entering = (dx * e.nx + dz * e.nz) * depth < 0
+    if (Math.abs(depth) > 0.8) {
+      // Hold while they approach. A player who stops short can flush him out.
+      if (entering) b.thinking = 0.14
+      return
+    }
+    if (!entering && Math.abs(depth) > 0.4) continue
+    const path = inside(g, k.at, b, offset(e, 0.29, Math.max(-e.half, Math.min(e.half, side))))
+    if (!path || pathLength(b, path) > 2.2) continue
+    assign(k, 'commit', path, null, p)
+    b.thinking = 0.45
+    return
+  }
+}
+
 export function hunt(g, dt, dx = 0, dz = 0) {
   if (g.keeper.transit > 0) {
     g.keeper.transit = Math.max(0, g.keeper.transit - dt * 3.25)
@@ -518,6 +549,7 @@ export function hunt(g, dt, dx = 0, dz = 0) {
     close()
   )
     return strike(g)
+  if (d < 3.5) guardDoor(g, dx, dz)
   b.rethink = (b.rethink || 0) - dt
   if ((b.thinking -= dt) <= 0) {
     b.thinking = d < 25 ? 0.13 : 0.36
