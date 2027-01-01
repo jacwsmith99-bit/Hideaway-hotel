@@ -1,7 +1,9 @@
+import { stairX } from './plan.js?v=9'
 // Viewpoints are in room-local metres. Last three values give the look target.
 export const viewpoints = {
   lobby: {
-    'grand staircase': [0, 0, 0.8, 0, 5, -9],
+    'front doors': [0, 0, -6.3, 0, 1.85, -10],
+    'grand staircase': [stairX, 0, 0.8, 0, 5, -9],
     mezzanine: [0, 4.6, -8.75, 0, 1.4, 4],
     reception: [0, 0, 8.55, 0, 2.8, -6],
   },
@@ -124,41 +126,54 @@ export function decorate(r, id, tools) {
     }
   }
   if (id === 'lobby') {
-    rug(p, 0, 2.5, 4.9, 14)
-    // A continuous gallery on three sides with a central carpeted flight.
+    rug(p, 0, 0, 4.65, 19.9)
     box(p, 0, 4.41, -8.85, w, 0.38, 2.3, wood)
+    rail(0, 4.6, -7.69, 5.72)
     for (const s of [-1, 1]) {
       box(p, 9.95 * s, 4.41, 1.15, 4.1, 0.38, 17.7, wood)
-
       rail(7.91 * s, 4.6, 1.15, 17.7, pi / 2)
-      rail(5.21 * s, 4.6, -7.69, 5.48)
+      rail(6.86 * s, 4.6, -7.69, 2.12)
       for (const z of [-6, 0, 6]) column(s * 7.7, z)
       for (const z of [-5, 1, 6]) framed(walls[s === 1 ? 1 : 3], z, 6.47, 0.1, 2.35, 2.69, 'window')
       sofa(5.6 * s, 1, (-pi * s) / 2)
-      palm(5.55 * s, -2)
       tube(p, 5.6 * s, 0.34, 3.35, 0.35, 0.68, walnut)
       lamp(p, 5.6 * s, 0.68, 3.35)
+      const flight = group(p, s * stairX)
       for (let i = 0; i < 24; i++) {
         const h = ((i + 1) * 4.6) / 24,
           z = -0.65 - i * 0.3
-        tube(p, s * 2.39, h + 0.46, z, 0.052, 0.95, gold)
-        if (i % 6 === 0) ball(p, s * 2.39, h + 0.98, z, 0.12, 0.12, 0.12, shine)
+        box(flight, 0, h / 2, z, 3, h, 0.302, wood)
+        box(flight, 0, h + 0.014, z, 2.07, 0.028, 0.301, wine)
+        box(flight, 0, h, z + 0.15, 2.07, 0.027, 0.033, gold)
+        for (const a of [-1, 1]) {
+          box(flight, a * 1.45, h + 0.46, z, 0.05, 0.98, 0.05, gold)
+          if (i % 6 === 0) ball(flight, a * 1.45, h + 0.98, z, 0.1, 0.1, 0.1, shine)
+        }
       }
-      box(p, 2.39 * s, 3.34, -4.1, 0.15, 0.13, 8.55, wood).rotation.x = Math.atan2(4.6, 7.2)
-    }
-    for (let i = 0; i < 24; i++) {
-      const h = ((i + 1) * 4.6) / 24,
-        z = -0.65 - i * 0.3
-      box(p, 0, h / 2, z, 4.94, h, 0.302, wood)
-      box(p, 0, h + 0.014, z, 3.48, 0.028, 0.301, wine)
-      box(p, 0, h, z + 0.15, 3.48, 0.027, 0.033, gold)
+      for (const a of [-1, 1]) {
+        box(flight, 1.45 * a, 3.34, -4.1, 0.15, 0.13, 8.55, wood).rotation.x = Math.atan2(4.6, 7.2)
+        box(flight, 1.45 * a, 0.61, -0.53, 0.2, 1.22, 0.2, wood)
+        ball(flight, 1.45 * a, 1.32, -0.53, 0.14, 0.14, 0.14, shine)
+      }
+      for (let j = 0; j < 5; j++) {
+        box(
+          flight,
+          -s * 1.51,
+          0.21 + j * 0.29,
+          -1.9 - 1.38 * j,
+          0.05,
+          0.28 + j * 0.52,
+          0.93,
+          walnut,
+        )
+      }
     }
     framed(walls[0], 0, 6.5, 0.18, 5.2, 2.55, 'window')
     plaque(walls[0], 0, 8.17, 0.24, 'The Grand Estate', 2.5)
-    for (const x of [-5, 5]) framed(walls[0], x, 2, 0.11, 2.86, 3.1, 'window')
     chandelier(0, 0.3, 5.96, 1.46)
-    for (const x of [-5, 5]) chandelier(x, -4.3, 5.35, 0.95)
+    for (const x of [-5, 5]) chandelier(x, -4.3, 5.67, 0.95)
     if (r.lit) point(p, 0, 2.8, 6, 0xffcb93, 18, 9)
+    entrance(tools)
   }
   function piano(x, y, z) {
     box(p, x, y + 0.71, z, 2.85, 1.42, 0.7, ink)
@@ -387,4 +402,115 @@ export function decorate(r, id, tools) {
     sofa(0, 1.1, 0)
     rug(p, 0, 2.85, 3.9, 2.3)
   }
+}
+
+// The entry is a fixture on the solid north wall, directly below the gallery.
+// Only the two leaves move. The rain-lit backing stays behind the threshold.
+function entrance({
+  walls,
+  group,
+  box,
+  tube,
+  ball,
+  flat,
+  ring,
+  mat,
+  point,
+  wood,
+  shine,
+  plaque,
+  unlocked,
+  won,
+  opening,
+  movable,
+}) {
+  const p = group(walls[0], 0, 0, 0.24)
+  const gold = 0xd7a55a,
+    bronze = 0x966032,
+    ebony = 0x211515,
+    iron = 0x6d7478
+  const glass = mat(0xabcace, 'leaded', 1, 1, true)
+  const glow = mat(0xffde99, '', 1, 1, true)
+  box(p, 0, 2, 0, 5.28, 4.1, 0.14, ebony)
+  box(p, 0, 0.035, 0.21, 3.45, 0.07, 0.62, bronze)
+  for (const sign of [-1, 1]) {
+    // Fluted brass pilasters, opaline lanterns and narrow sidelights.
+    for (const x of [1.59, 2.45]) {
+      box(p, sign * x, 1.69, 0.14, 0.23, 3.38, 0.26, wood)
+      for (const dx of [-0.075, 0, 0.075])
+        box(p, sign * x + dx, 1.75, 0.284, 0.024, 2.87, 0.028, gold)
+      for (const y of [0.18, 3.25]) box(p, sign * x, y, 0.15, 0.34, 0.35, 0.35, bronze)
+    }
+    flat(p, sign * 2.02, 1.7, 0.09, 0.64, 2.98, glass)
+    box(p, sign * 2.02, 2.06, 0.23, 0.07, 0.06, 0.42, gold)
+    const lamp = group(p, sign * 2.02, 2.06, 0.44)
+    tube(lamp, 0, 0, 0, 0.17, 0.6, shine)
+    for (const y of [-0.32, 0.32]) tube(lamp, 0, y, 0, 0.21, 0.07, bronze)
+    for (const dx of [-0.12, 0.12]) box(lamp, dx, 0, 0.13, 0.024, 0.64, 0.024, bronze)
+    ball(lamp, 0, -0.42, 0, 0.07, 0.11, 0.07, gold)
+  }
+  for (const y of [3.44, 4.11]) {
+    box(p, 0, y, 0.16, 5.39, 0.18, 0.4, wood)
+    box(p, 0, y + 0.04, 0.37, 5.4, 0.035, 0.04, gold)
+  }
+  flat(p, 0, 3.78, 0.13, 5.14, 0.52, mat(0xffffff, 'fanlight', 1, 1, true))
+  plaque(p, 0, 3.79, 0.21, 'Grand Estate', 1.64)
+  if (won) flat(p, 0, 1.72, 0.085, 3, 3.32, mat(0xffffff, 'rain', 1, 1, true))
+  for (const sign of [-1, 1]) {
+    const hinge = group(p, sign * 1.5, 0, 0.18)
+    const leaf = group(hinge, -sign * 0.75)
+    if (won) {
+      if (opening != null)
+        movable(hinge, (t, base) => {
+          const u = Math.max(0, Math.min(1, (t - opening) / 1.55))
+          hinge.rotation.y = base + sign * 1.34 * u * u * (3 - 2 * u)
+        })
+      else hinge.rotation.y = sign * 1.34
+    }
+    box(leaf, 0, 1.7, 0, 1.49, 3.32, 0.16, wood)
+    for (const x of [-0.66, 0.66]) box(leaf, x, 1.71, 0.09, 0.035, 3.23, 0.025, gold)
+    for (const y of [0.16, 1.03, 3.23]) box(leaf, 0, y, 0.09, 1.35, 0.04, 0.025, gold)
+    box(leaf, 0, 0.59, 0.1, 1.13, 0.68, 0.08, ebony)
+    box(leaf, 0, 0.59, 0.15, 1, 0.56, 0.05, wood)
+    box(leaf, 0, 0.59, 0.19, 0.27, 0.27, 0.04, bronze).rotation.z = Math.PI / 4
+    box(leaf, 0, 2.15, 0.09, 1.2, 1.96, 0.06, ebony)
+    flat(leaf, 0, 2.15, 0.13, 1.09, 1.85, glass)
+    for (const x of [-0.55, 0.55]) box(leaf, x, 2.15, 0.15, 0.035, 1.9, 0.04, gold)
+    for (const y of [1.21, 3.09]) box(leaf, 0, y, 0.15, 1.13, 0.04, 0.04, gold)
+    const handle = -sign * 0.49
+    for (const y of [1.03, 1.74]) ball(leaf, handle, y, 0.23, 0.08, 0.08, 0.12, gold)
+    tube(leaf, handle, 1.38, 0.32, 0.042, 0.71, gold)
+  }
+  if (!won) {
+    // An alternating twist makes each link interlock with its neighbours.
+    for (const s of [-1, 1]) {
+      const brass = s < 0
+      if (unlocked & (brass ? 1 : 2)) continue
+      const z = brass ? 0.56 : 0.43
+      for (let j = -12; j <= 12; j++) {
+        const x = j * 0.128,
+          y = 1.53 + s * x * 0.43 + 0.072 * x * x
+        const link = ring(p, x, y, z, 0.096, 0.057, 0.095, brass ? gold : iron)
+        link.rotation.order = 'ZXY'
+        link.rotation.z = Math.atan(s * 0.43 + 0.144 * x)
+        link.rotation.x = j % 2 ? 1.15 : -0.32
+      }
+      const lock = group(p, s * 0.84, 1.76, z + 0.045)
+      ring(lock, 0, 0.114, 0, 0.124, 0.158, 0.112, iron)
+      box(lock, 0, -0.022, 0, 0.34, 0.29, 0.15, brass ? gold : iron)
+      if (brass) {
+        ball(lock, 0, 0.011, 0.08, 0.037, 0.037, 0.02, ebony)
+        box(lock, 0, -0.041, 0.08, 0.035, 0.1, 0.014, ebony)
+      } else for (const x of [-0.1, 0.1]) box(lock, x, 0, 0.08, 0.04, 0.17, 0.02, ebony)
+    }
+    const seal = group(p, 0, 1.46, 0.64)
+    for (const [z, r, c] of [
+      [0, 0.276, bronze],
+      [0.036, 0.249, ebony],
+      [0.078, 0.158, unlocked === 3 ? glow : gold],
+    ])
+      tube(seal, 0, 0, z, r, 0.066, c).rotation.x = Math.PI / 2
+    box(seal, 0, 0, 0.122, 0.13, 0.13, 0.018, ebony).rotation.z = Math.PI / 4
+  }
+  point(p, 0, 2.72, 1.65, won ? 0xaaeaff : 0xffc379, won ? 28 : 10, 6)
 }

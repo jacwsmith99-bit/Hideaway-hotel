@@ -1,3 +1,4 @@
+import { projection } from '../src/entrance.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { start, command } from '../src/game.js'
@@ -26,14 +27,14 @@ function visit(g, id) {
 test('500 seeds have reachable objectives, consistent doors and leads', () => {
   for (let seed = 0; seed < 500; seed++) {
     const g = start(seed)
-    assert.equal(Object.keys(g.rooms).length, 240)
+    assert.equal(Object.keys(g.rooms).length, 224)
     const seen = new Set(['lobby'])
     for (const id of seen)
       for (const next of room(g, id).links) {
         assert.ok(room(g, next).links.includes(id))
         seen.add(next)
       }
-    assert.equal(seen.size, 240)
+    assert.equal(seen.size, 224)
     assert.deepEqual(
       Object.values(g.rooms)
         .flatMap((r) => r.objects.flatMap((o) => o.stash))
@@ -47,7 +48,7 @@ test('500 seeds have reachable objectives, consistent doors and leads', () => {
   }
 })
 
-test('can play to the gate with only commands across 30 layouts, opponent isolated', () => {
+test('can open the lobby doors with only commands across 30 layouts, opponent isolated', () => {
   for (let i = 0; i < 30; i++) {
     const g = quietHotel(i)
     command(g, 'read register')
@@ -56,12 +57,12 @@ test('can play to the gate with only commands across 30 layouts, opponent isolat
       command(g, 'search room, take all')
       assert.ok(g.bag.includes(item), last(g))
     }
-    visit(g, 'gate')
-    command(g, 'drop fuse, escape')
+    visit(g, 'lobby')
+    command(g, 'drop prism, escape')
     assert.equal(g.outcome, '')
-    command(g, 'take fuse, escape')
+    command(g, 'take prism, escape, press ' + projection(g).reverse().join(' '))
     assert.equal(g.outcome, 'won', last(g))
-    assert.equal(g.gate, 6)
+    assert.equal(g.unlocked, 3)
   }
 })
 
@@ -70,11 +71,11 @@ test('an actual unmodified run can be won', () => {
   for (let seed = 0; seed < 50 && !won; seed++) {
     const g = start(seed)
     command(g, 'read register')
-    for (const id of [...Object.values(g.hint), 'gate']) {
+    for (const id of [...Object.values(g.hint), 'lobby']) {
       for (let step = 0; g.at !== id && !g.threat && step < 30; step++)
         command(g, name(g, route(g, g.at, id).first))
       if (g.threat) break
-      if (id === 'gate') command(g, 'escape')
+      if (id === 'lobby') command(g, 'escape, press ' + projection(g).reverse().join(' '))
       else {
         const obj = room(g).objects.find((o) => o.stash.length)
         command(g, 'search ' + obj.label)
@@ -160,7 +161,7 @@ test('stalking moves one link at a time and ignores unobserved position', () => 
   k.at = 'w3'
   k.lead = { id: 'office', time: 0, source: 'sound' }
   const other = structuredClone(g)
-  other.at = 'garage'
+  other.at = 'club'
   plan(g)
   plan(other)
   assert.deepEqual(k, other.keeper)
@@ -248,7 +249,7 @@ test('every exit and interactive object has a placement, including restored v1 r
 
 test('directions do not move the player, and every instruction can be typed', () => {
   const g = quietHotel(194)
-  for (const id of ['532', 's52', 'gate', 's45', 's14', '207', 'p43']) {
+  for (const id of ['532', 's52', 'lobby', 's25', 's14', '207', 'p43']) {
     const time = g.time
     command(g, 'route to ' + name(g, id))
     assert.equal(g.time, time)

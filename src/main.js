@@ -1,5 +1,6 @@
-import { firstPerson } from './firstperson.js?v=8'
-import { begin } from './walk.js?v=8'
+import { lockStatus } from './entrance.js?v=9'
+import { firstPerson } from './firstperson.js?v=9'
+import { begin } from './walk.js?v=9'
 import {
   location as place,
   goal,
@@ -9,9 +10,9 @@ import {
   choices,
   knownPath,
   searched,
-} from './guide.js?v=8'
-import { migrate, items, name, room, door, edge } from './world.js?v=8'
-import { start, command } from './game.js?v=8'
+} from './guide.js?v=9'
+import { migrate, items, name, room, door, edge } from './world.js?v=9'
+import { start, command } from './game.js?v=9'
 
 const $ = (id) => document.getElementById(id)
 const log = $('log'),
@@ -21,6 +22,7 @@ const liveSlot = 'hideaway:walk:1'
 const real = () => $('visual').value === 'walk'
 const saved = () => (real() ? liveSave : game)
 let liveSave = read(liveSlot)
+if (liveSave?.walk) migrate(liveSave)
 const playLive = firstPerson({
   save: (g) => {
     liveSave = g.outcome ? null : g
@@ -241,7 +243,7 @@ if (![1, 2, 3].includes(game?.version) || !game.rooms?.[game.at] || !Array.isArr
 if (game) prepare(migrate(game))
 resize()
 menu()
-import('./view.js?v=8')
+import('./view.js?v=9')
   .then(({ createView }) => {
     paint = createView($('scene'))
     if (!$('menu').hidden) menu()
@@ -309,10 +311,10 @@ const section = (text) => element(pages, 'h3', text)
 const note = (text) => element(pages, 'p', text)
 $('book').onclick = () => {
   show('Notebook')
-  section('Side gate · ' + game.bag.length + ' of 6')
+  section('Front doors · ' + game.bag.length + ' of 6')
   const active = goal(game)
   if (!game.field.book) note('Night manager · Room 204. Check the bedside drawer.')
-  else note('Reach the side gate through the dining room and courtyard. Tap a lead to follow it.')
+  else note('Return to the chained lobby doors between the twin stairs. Tap a lead to follow it.')
   for (const item of Object.keys(items)) {
     if (game.bag.includes(item)) note('✓ ' + item)
     else if (game.field.leads[item])
@@ -323,6 +325,7 @@ $('book').onclick = () => {
       )
     else note('○ ' + item)
   }
+  note(lockStatus(game))
   section('In your pockets')
   note((game.field.key ? 'Master key' : 'No master key') + supplies(game))
   if (game.field.observations.length) {

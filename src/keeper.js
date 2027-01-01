@@ -1,4 +1,4 @@
-import { crossingTime, random, pick, room, name, door, route, edge } from './world.js?v=8'
+import { crossingTime, random, pick, room, name, door, route, edge } from './world.js?v=9'
 
 // Senses are the only way a player position becomes a lead. A ringing
 // extension is as plausible a source as a person actually in that room.
@@ -170,7 +170,7 @@ export function tick(g) {
   }
   if (f && g.light && --f.charge <= 0) {
     g.light = false
-    return 'The flashlight fades. Fit batteries or use the wall switch. The gate reserve is intact.'
+    return 'The flashlight fades. Fit batteries or use the wall switch. One emergency flash remains for the prism.'
   }
   if (g.bell && g.time === g.bell.when) {
     const id = g.bell.id
@@ -180,13 +180,13 @@ export function tick(g) {
   }
   if (g.time >= g.eventAt) {
     g.eventAt = g.time + 55 + Math.floor(random(g) * 75)
-    const id = pick(g, ['basement', 'yard', 'laundry'])
+    const id = pick(g, ['basement', 'dining', 'laundry'])
     sound(
       g,
       id,
       {
         basement: 'A pipe knocks overhead.',
-        yard: 'Rain rattles against glass.',
+        dining: 'Rain rattles against glass.',
         laundry: 'Water taps against metal.',
       }[id],
       3,

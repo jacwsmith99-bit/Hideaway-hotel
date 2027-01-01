@@ -1,6 +1,7 @@
-import { viewpoints } from './estate.js?v=8'
-import { room, name, items, door, route, list, random, edge } from './world.js?v=8'
-import { noise, sound } from './keeper.js?v=8'
+import { entryNote, lockStatus, nextLock } from './entrance.js?v=9'
+import { viewpoints } from './estate.js?v=9'
+import { room, name, items, door, route, list, random, edge } from './world.js?v=9'
+import { noise, sound } from './keeper.js?v=9'
 
 const needs = Object.keys(items)
 const jobs = ['porter', 'electrician', 'cashier', 'mechanic', 'watchman', 'locksmith']
@@ -88,8 +89,7 @@ export function prepare(g, fresh = false) {
     'Last check-in — night manager, Room 204. “If I’m gone, take the master key from the rack. My shift book is in the bedside drawer.”'
   room(g, '204').text =
     'The manager’s bed is cold. A torn page sticks out of the bedside drawer. Someone has wedged a chair under the bathroom handle.'
-  room(g, '204').objects[0].note =
-    '“He waits just past the turn. Listen before you step out. The side gate beyond the courtyard is our only way out.”'
+  room(g, '204').objects[0].note = entryNote
   room(g, '204').objects[1].bonus = 'door wedge'
   room(g, 'luggage').objects[1].bonus = 'hotel directory'
   room(g, 'office').objects[1].bonus = 'batteries'
@@ -185,11 +185,12 @@ export function details(g, item) {
 export function notebook(g) {
   const f = g.field
   return [
-    'Side gate  ·  ' + g.bag.length + ' / 6',
+    'Lobby doors  ·  ' + g.bag.length + ' / 6',
     ...needs.map((x) => (g.bag.includes(x) ? '✓ ' + x : '○ ' + x + ' — ' + details(g, x))),
     !f.book
       ? 'Night manager · Room 204 · bedside drawer'
-      : 'Side gate via Dining room and Courtyard.',
+      : 'Return to the lobby doors between the twin stairs.',
+    lockStatus(g),
     ...f.observations,
     ...g.notes,
   ]
@@ -201,7 +202,7 @@ export function supplies(g) {
   return (
     (f.kit.length ? '\nSupplies — ' + list(f.kit) + '.' : '') +
     (g.bag.includes('flashlight')
-      ? '\nFlashlight — ' + f.charge + 's of light. Gate reserve separate.'
+      ? '\nFlashlight — ' + f.charge + 's of light. Emergency flash reserved for the prism.'
       : '')
   )
 }
@@ -210,7 +211,7 @@ export function searched(g, id) {
 }
 export function goal(g) {
   const f = g.field
-  if (g.bag.length === 6) return { id: 'gate', label: 'Side gate', action: 'escape' }
+  if (g.bag.length === 6) return { id: 'lobby', label: 'Front doors', action: 'escape' }
   if (
     !f.book &&
     (!f.track ||
@@ -274,7 +275,7 @@ export function fixtures(g) {
   if (/^m\d$/.test(id)) actions.push('use vending machine')
   if (['dining', 'lobby'].includes(id)) actions.push('look out window')
   if (r.objects.some((o) => o.label === 'trolley')) actions.push('push cart')
-  if (id === 'gate') actions.push('escape')
+  if (id === 'lobby') actions.push('inspect front doors', nextLock(g) && 'escape')
   return actions.filter(Boolean)
 }
 export function choices(g) {
@@ -332,7 +333,7 @@ export function choices(g) {
       .filter((x) => f.kit.includes(x))
       .map((x) => 'use ' + x),
     g.bag.includes('flashlight') && 'use flashlight',
-    r.type !== 'outside' && 'turn ' + (r.lit ? 'off' : 'on') + ' lights',
+    'turn ' + (r.lit ? 'off' : 'on') + ' lights',
     'look left',
     'look right',
     'look behind me',
@@ -432,9 +433,16 @@ export function interact(g, c, act, destination, discover) {
     })
   }
   if (c === 'look out window' && fixtures(g).includes(c))
-    return act(2, 0, () => sight(id === 'lobby' ? ['yard', 'garage'] : ['yard', 'gate', 'shed']), {
-      stopIf: () => true,
-    })
+    return act(
+      2,
+      0,
+      () =>
+        'Rain streaks the glass. In the reflection you can see the nearest passages.\n' +
+        sight(r.links.filter((to) => !door(g, id, to) || door(g, id, to).state === 'open')),
+      {
+        stopIf: () => true,
+      },
+    )
   if (c === 'tune radio' && /^p\d3$/.test(id))
     return act(5, 2, () => {
       if (r.tuned) return 'Only static now.'
@@ -454,7 +462,7 @@ export function interact(g, c, act, destination, discover) {
     return act(3, 3, () => {
       const off = (f.outages[r.floor] = !f.outages[r.floor])
       for (const x of Object.values(g.rooms))
-        if (x.floor === r.floor && x.type !== 'outside') {
+        if (x.floor === r.floor) {
           if (off) {
             x.priorLight = x.lit
             x.lit = false

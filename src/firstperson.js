@@ -1,5 +1,7 @@
+import { lockStatus, symbols, projection } from './entrance.js?v=9'
 import {
   actions,
+  pressSeal,
   perform,
   advance,
   callLift,
@@ -9,9 +11,9 @@ import {
   tell,
   use,
   waypoint,
-} from './walk.js?v=8'
-import { cameras, details, goal } from './guide.js?v=8'
-import { items, name, room, route } from './world.js?v=8'
+} from './walk.js?v=9'
+import { cameras, details, goal } from './guide.js?v=9'
+import { items, name, room, route } from './world.js?v=9'
 
 const $ = (id) => document.getElementById(id)
 const limit = (n, low, high) => Math.max(low, Math.min(high, n))
@@ -40,6 +42,7 @@ function effects() {
       quiet: [170, 0.09, 0.14],
       run: [280, 0.4, 0.19],
       door: [520, 0.24, 0.32],
+      chain: [2450, 0.55, 0.59],
       drawer: [970, 0.13, 0.22],
       key: [4300, 0.075, 0.14],
       hit: [130, 0.9, 0.48],
@@ -138,7 +141,7 @@ export function firstPerson({ save, exit, paint }) {
   function help() {
     open('Paused')
     note(
-      'Find all six items and escape through the side gate. The gold arrow points toward the next stop.',
+      'Find all six items and return to the chained front doors between the lobby stairs. The gold arrow points toward the next stop.',
     )
     note(
       coarse
@@ -187,7 +190,8 @@ export function firstPerson({ save, exit, paint }) {
         distract(g)
         close()
       })
-    add('h3', 'Side gate  ·  ' + g.bag.length + ' of 6')
+    add('h3', 'Front doors  ·  ' + g.bag.length + ' of 6')
+    note(lockStatus(g))
     let id = g.at
     const path = []
     while (id !== dest.id && path.length < 30) {
@@ -318,10 +322,59 @@ export function firstPerson({ save, exit, paint }) {
       })
     }
   }
+  function seal() {
+    open('The glass seal')
+    const row = add(
+      'div',
+      projection(g)
+        .map((x) => symbols[x])
+        .join('  '),
+    )
+    row.className = 'projection'
+    row.setAttribute('aria-label', projection(g).join(', '))
+    note('The prism lights the glass. The lock reads “As seen from the street”.')
+    const keys = add('div', ''),
+      result = add('p', 'Press three emblems in order.')
+    result.setAttribute('role', 'status')
+    keys.className = 'emblems'
+    let chosen = []
+    for (const [name, glyph] of Object.entries(symbols)) {
+      const key = document.createElement('button')
+      key.textContent = glyph
+      key.setAttribute('aria-label', name)
+      keys.append(key)
+      key.onclick = () => {
+        if (!g.walk.muted) fx.play('key')
+        chosen.push(name)
+        if (chosen.length < 3) {
+          result.textContent = chosen.join(' · ') + ' · …'
+          return
+        }
+        result.textContent = pressSeal(g, chosen.join(' '))
+        chosen = []
+        if (g.outcome) {
+          if (!g.walk.muted) fx.play('door')
+          save(g)
+          close()
+        }
+      }
+    }
+  }
   function act() {
     if (!active()) return
     fx.enable()
     const action = use(g)
+    if (action === 'inspect') {
+      open('The front doors')
+      note(
+        g.unlocked === 3
+          ? 'Both chains are off. A triangular socket catches the light.'
+          : 'Each chain needs a matching pair of items. Once released, it stays off.',
+      )
+      note(lockStatus(g))
+      button('Open notebook', journal)
+    }
+    if (action === 'seal') seal()
     if (action === 'security') controls()
     if (action === 'lift') {
       open('Service lift')
@@ -465,8 +518,7 @@ export function firstPerson({ save, exit, paint }) {
       )
       label('count', g.bag.length + '/6')
     }
-    $('roomActions').hidden =
-      !!(p.lift || p.stair || g.hiding) || (room(g).type === 'outside' && !actions(g).length)
+    $('roomActions').hidden = !!(p.lift || p.stair || g.hiding)
     $('compass').hidden = !p.heading || !!p.lift || !!g.hiding
     const angle = direction(g, marker)
     $('compass').firstElementChild.style.transform = 'rotate(' + -angle + 'rad)'
@@ -526,6 +578,30 @@ export function firstPerson({ save, exit, paint }) {
         save(g)
       }
     }
+    if (g.outcome === 'won' && g.walk.opening != null) {
+      const p = g.walk
+      p.clock += limit((time - last) / 1000, 0, 0.1)
+      const t = p.clock - p.opening
+      if (t < 2.1) {
+        // A short, centred view of the doors opening. No further AI ticks.
+        const a = p.exitPose,
+          u = limit(-t / 0.48, 0, 1),
+          blend = u * u * (3 - 2 * u)
+        Object.assign(p, {
+          x: a.x * blend,
+          z: 6.1 + (a.z - 6.1) * blend - Math.max(0, t - 1) * 2.2,
+          pitch: a.pitch * blend,
+          yaw: a.yaw * blend,
+          bob: 0,
+          eye: 1.58 + (a.eye - 1.58) * blend,
+        })
+        stage.classList.add('escaping')
+        paint(g)
+        last = time
+        raf = requestAnimationFrame(frame)
+        return
+      }
+    }
     if (g.outcome) {
       open(g.outcome === 'won' ? 'You escaped' : 'Caught')
       note(g.walk.notice)
@@ -550,6 +626,7 @@ export function firstPerson({ save, exit, paint }) {
     marked = -1
     last = performance.now()
     saveAt = g.walk.clock + 5
+    stage.classList.remove('escaping')
     stage.hidden = false
     stage.prepend($('frame'))
     $('frame').hidden = false

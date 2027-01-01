@@ -1,11 +1,12 @@
 // Continuous simulation. Positions are in building metres at foot level.
 // All persistent state is JSON. Derived geometry lives outside the save.
-import { start, discover, stages } from './game.js?v=8'
-import { room, name, items, door, route, list, edge } from './world.js?v=8'
-import { worldPoint, normal, threshold, stairRun, liftX } from './plan.js?v=8'
-import { obstacles, clear, travel, approach } from './travel.js?v=8'
-import { goal, observe, fixtures, interact } from './guide.js?v=8'
-import { plan, evidence, noise, tick, sound, audible } from './keeper.js?v=8'
+import { nextLock, release, trySeal } from './entrance.js?v=9'
+import { start, discover } from './game.js?v=9'
+import { room, name, door, route, list, edge } from './world.js?v=9'
+import { stairX, worldPoint, normal, threshold, stairRun, liftX } from './plan.js?v=9'
+import { obstacles, clear, travel, approach } from './travel.js?v=9'
+import { goal, observe, fixtures, interact } from './guide.js?v=9'
+import { plan, evidence, noise, tick, sound, audible } from './keeper.js?v=9'
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -45,7 +46,7 @@ export function shape(g, id) {
   if (freeFront) {
     if (['kitchen', 's04', 's00', 's15'].includes(id)) add(0, -L.length / 2 + 0.68, 2.42, 0.91)
     if (
-      ['office', 'luggage', 'linen', 'workshop', 'shed', 's51', 's54'].includes(id) ||
+      ['office', 'luggage', 'linen', 'workshop', 's51', 's54'].includes(id) ||
       /^p\d[15]/.test(id)
     )
       add(0, -L.length / 2 + 0.42, 2.5, 0.66)
@@ -63,7 +64,6 @@ export function shape(g, id) {
   if (id === 'basement') add(L.width / 2 - 0.1, -3, 0.35, 1)
   if (id === 'office') add(0, -L.length / 2 + 0.84, 1.58, 1)
   if (/^m\d$/.test(id)) add(L.width / 2 - 0.53, -1.9, 0.67, 0.8)
-  if (id === 'gate') add(0, -3.6, 2.33, 0.5)
   if (r.type === 'library')
     for (const side of [0, 2])
       for (let i = -2; i <= 2; i++) {
@@ -182,13 +182,15 @@ function elevated(g, x, z) {
       p.y = L.y + 4.6
       return true
     }
-    if (Math.abs(u) < 2.12 && v <= 0.06) {
+    if (Math.abs(Math.abs(u) - stairX) < 1.18 && v <= 0.06) {
       const rise = clamp(((-v - 0.5) * 4.6) / 7.2, 0, 4.6)
       if (Math.abs(h - rise) > 0.14 || v < -9.65) return false
       p.y = L.y + rise
       return true
     }
     if (h > 0.14) return false
+    // Keep the camera out of the railings along the sides of each flight.
+    if (v < -0.16 && Math.abs(Math.abs(u) - stairX) < 1.77) return false
   } else if (g.at === 's20') {
     if (Math.abs(u) < 1.72 && v <= -6.48 && v > -8.25) {
       const rise = clamp(((-v - 6.6) * 0.85) / 1.6, 0, 0.85)
@@ -330,8 +332,13 @@ function targets(g) {
         reach: 2.02,
       })
     }
-  if (g.at === 'gate')
-    out.push({ ...local(r, 0, -3.6), kind: 'gate', reach: 3, label: 'Unlock side gate' })
+  if (g.at === 'lobby')
+    out.push({
+      ...local(r, 0, -9.55),
+      kind: 'entrance',
+      reach: 3.85,
+      label: nextLock(g)?.label || 'Inspect front doors',
+    })
   if (L.lift !== undefined)
     out.push({ x: liftX, z: -8, kind: 'lift', reach: 2.4, label: 'Service lift' })
   if (/^\d/.test(g.at)) {
@@ -392,7 +399,7 @@ export function waypoint(g) {
     }
   }
   if (p.y > r.layout.y + 0.12 && g.at === 'lobby')
-    return { ...local(r, 0, -0.3), title: 'Down to reception' }
+    return { ...local(r, p.x < r.layout.x ? -stairX : stairX, -0.3), title: 'Down to reception' }
   if (p.y > r.layout.y + 0.12 && g.at === 's20')
     return { ...local(r, 0, -6.25), title: 'Stage steps' }
   const { exits, objects } = shape(g, g.at)
@@ -401,8 +408,8 @@ export function waypoint(g) {
     return { ...exits.find((e) => e.to === to), title: name(g, to) }
   }
   const target =
-    g.at === 'gate'
-      ? local(r, 0, -3.6)
+    objective.action === 'escape'
+      ? local(r, 0, -9.55)
       : objects.find((t) => objective.action.endsWith(t.o.label)) ||
         objects[g.at === 'lobby' && objective.label === 'Master key' ? 1 : 0]
   return { ...target, title: objective.label }
@@ -419,7 +426,9 @@ export function actions(g) {
   for (const cmd of fixtures(g)) {
     if (
       cmd.startsWith('go to ') ||
-      ['escape', 'take master key', 'read register', 'push cart'].includes(cmd)
+      ['escape', 'take master key', 'read register', 'push cart', 'inspect front doors'].includes(
+        cmd,
+      )
     )
       continue
     if (cmd === 'inspect safe') add(cmd, 'Open safe')
@@ -429,8 +438,7 @@ export function actions(g) {
     else if (cmd === 'set alarm' && f.alarm) continue
     else add(cmd)
   }
-  if (r.type !== 'outside' && !f.outages[r.floor])
-    add('room lights', r.lit ? 'Turn lights off' : 'Turn lights on')
+  if (!f.outages[r.floor]) add('room lights', r.lit ? 'Turn lights off' : 'Turn lights on')
   const has = (item) => f.kit.includes(item)
   for (const e of shape(g, g.at).exits) {
     if (e.stair || distance(p, e) > 2.35) continue
@@ -460,7 +468,7 @@ export function perform(g, cmd, to) {
   if (to && !actions(g).some((a) => a.cmd === cmd && a.to === to)) return
   const effect = (_, volume, apply) => ({ volume, apply })
   let result = interact(g, cmd + (to ? ' exit' : ''), effect, () => to, discover)
-  if (!result && cmd === 'room lights' && r.type !== 'outside' && !g.field.outages[r.floor]) {
+  if (!result && cmd === 'room lights' && !g.field.outages[r.floor]) {
     r.lit = !r.lit
     result = r.lit ? 'Lights on.' : 'Lights off.'
   }
@@ -588,17 +596,34 @@ export function use(g) {
   if (t.kind === 'lift' || t.kind === 'security') return t.kind
   if (t.kind === 'soda') return tell(g, perform(g, 'use vending machine'))
   if (t.kind === 'clear') return tell(g, perform(g, 'clear', t.to))
-  if (t.kind === 'gate') {
-    const missing = Object.keys(items).filter((item) => !g.bag.includes(item))
-    if (missing.length) note = 'Still missing — ' + list(missing) + '.'
-    else {
-      g.gate = stages.length
-      g.outcome = 'won'
-      note = 'The last lock gives. You slip through the gate into the rain.'
-    }
+  if (t.kind === 'entrance') {
+    const lock = nextLock(g)
+    if (!lock) return 'inspect'
+    if (!lock.bit) return 'seal'
+    note = release(g, lock)
+    noise(g, g.at, lock.volume)
+    p.effect = lock.bit === 2 ? 'chain' : 'key'
   }
   change(g)
   tell(g, note || '', 5)
+}
+export function pressSeal(g, order) {
+  if (focus(g)?.kind !== 'entrance' || nextLock(g)?.bit !== 0) return
+  const result = trySeal(g, order)
+  if (g.outcome === 'won') {
+    const p = g.walk
+    p.opening = p.clock + 0.48
+    p.exitPose = {
+      x: p.x,
+      z: p.z,
+      yaw: Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)),
+      pitch: p.pitch,
+      eye: p.eye,
+    }
+    tell(g, result)
+    change(g)
+  }
+  return result
 }
 export function callLift(g, to) {
   const p = g.walk

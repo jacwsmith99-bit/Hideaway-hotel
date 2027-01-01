@@ -1,5 +1,5 @@
-import { door } from './world.js?v=8'
-import { threshold, normal, heightAt, stairRun } from './plan.js?v=8'
+import { door } from './world.js?v=9'
+import { threshold, normal, heightAt, stairRun } from './plan.js?v=9'
 
 // Five doorways of look-ahead. Staircases are separate volumes: seeing
 // a stair door down a corridor mustn't load every wing on all seven levels.
@@ -49,17 +49,11 @@ export function neighborhood(g, starts, depthLimit = 5) {
 export function sightlines(g, area, starts, eye, inView) {
   const seen = new Set()
   const path = new Set()
-  const outside = (id) => g.rooms[id].type === 'outside'
   function visit(id, low, high) {
     seen.add(id)
     path.add(id)
     for (const e of area.openings.get(id)) {
       if (!area.rooms.has(e.to) || path.has(e.to) || e.stair) continue
-      if (outside(id) && outside(e.to)) {
-        // The hedge between outdoor tiles is only waist high.
-        visit(e.to, low, high)
-        continue
-      }
       const x = e.x - eye.x,
         z = e.z - eye.z
       const forward = x * e.nx + z * e.nz

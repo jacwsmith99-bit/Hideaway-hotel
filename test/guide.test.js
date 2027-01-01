@@ -31,13 +31,14 @@ test('opening teaches one step at a time and the shift book gives playable leads
   command(g, 'track ' + item)
   assert.equal(goal(g).id, g.field.jobs[item].id)
 })
-test('suggestions alone can lead through every receipt to escape', () => {
+test('suggestions lead through every receipt to the seal, solvable from its description', () => {
   for (let seed = 0; seed < 10; seed++) {
     const g = calm(seed)
     for (let i = 0; i < 260 && !g.outcome; i++) {
       const c = choices(g)[0],
         time = g.time
-      command(g, c)
+      const marks = last(g).match(/left to right — (\w+) · (\w+) · (\w+)/)
+      command(g, marks ? 'press ' + marks.slice(1).reverse().join(' ') : c)
       assert.ok(g.time > time, c + ' / ' + last(g))
     }
     assert.equal(g.outcome, 'won')
@@ -113,10 +114,10 @@ test('service rooms, alarm clocks and other optional clues can be investigated',
 })
 test('an item found by chance stays recoverable after the keeper tidies it away', () => {
   const g = calm()
-  const item = 'gate key'
+  const item = 'brass key'
   g.at = g.hint[item]
   const r = room(g)
-  command(g, 'look,search room,take all,drop gate key')
+  command(g, 'look,search room,take all,drop brass key')
   g.at = r.links[0]
   Object.assign(g.keeper, { at: g.hint[item], to: g.at, next: g.time + 1 })
   g.hiding = 'counter'

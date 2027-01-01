@@ -852,3 +852,37 @@ dialog button {
   font: 20px var(--mono);
   letter-spacing: .4em;
 }
+
+#walk.escaping > :not(#frame) {
+  visibility: hidden;
+}
+#content .projection {
+  text-align: center;
+  padding: 9px;
+  color: #fce6ae;
+  font: 36px/1.2 Georgia, serif;
+  letter-spacing: .13em;
+  text-shadow: 0 0 14px #ffd17894;
+  background: linear-gradient(110deg, #0e232a, #335055, #10252f);
+  border-block: 2px solid var(--brass);
+}
+#content .emblems {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin: 5px 0;
+}
+#content .emblems button {
+  text-align: center;
+  font: 29px/1 Georgia, serif;
+  border-radius: 50%;
+  color: #f4d79f;
+  background: radial-gradient(#432c1a,#1b1410);
+  border: 3px double var(--brass);
+  width: 54px;
+  height: 54px;
+  touch-action: manipulation;
+}
+#content .emblems button:active {
+  background: #886038;
+}

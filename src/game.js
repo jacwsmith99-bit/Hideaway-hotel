@@ -1,3 +1,4 @@
+import { nextLock, lockStatus, release, trySeal, clue } from './entrance.js?v=9'
 import {
   prepare,
   discovery,
@@ -9,16 +10,16 @@ import {
   knownPath,
   searched,
   details,
-} from './guide.js?v=8'
-import { viewpoints, facing } from './estate.js?v=8'
-import { crossingTime, edge, generate, door, room, name, items, list, route } from './world.js?v=8'
-import { tick, audible, noise, encounter, breakAway } from './keeper.js?v=8'
+} from './guide.js?v=9'
+import { viewpoints, facing } from './estate.js?v=9'
+import { crossingTime, edge, generate, door, room, name, items, list, route } from './world.js?v=9'
+import { tick, audible, noise, encounter, breakAway } from './keeper.js?v=9'
 
-const help = `Read the register, take the master key and find the night manager’s bedside drawer in Room 204. Type “notebook” for leads, “track fuse” to follow one or “walk to lobby” to retrace familiar paths. Actions lists usable objects. Try “wedge door”, “set alarm”, “mirror west” or “throw bottle toward west”.
+const help = `Read the register, take the master key and find the night manager’s bedside drawer in Room 204. Type “notebook” for leads, “track prism” to follow one or “walk to lobby” to retrace familiar paths. Actions lists usable objects. Try “wedge door”, “set alarm”, “mirror west” or “throw bottle toward west”.
 
 Try “go to mezzanine” in the lobby or “go to stage” in the ballroom. Look left, right, behind or ahead. The service lift runs from the basement and East stairs to each upper service passage. Try “examine desk”, “peek office”, “close eyes” or “route to 312” for directions.
 
-Try “look”, “go to office”, “search desk”, “take fuse”, “listen”, “peek”, “hide”, “come out”, “wait 20”, or “run back”. You can use room numbers, too.
+Try “look”, “go to office”, “search desk”, “take prism”, “listen”, “peek”, “hide”, “come out”, “wait 20”, or “run back”. You can use room numbers, too.
 
 Try “read register”, “call 205”, “ring bell”, “turn off lights”, “walk quietly”, “close door”, “search room”, “take all” or “escape”. Join actions with commas or “then”.
 
@@ -67,6 +68,7 @@ function describe(g, full = false) {
   return line([
     last && !full ? 'You return to ' + r.name + '.' : r.name + '\n' + r.text,
     ...diff,
+    g.at === 'lobby' && lockStatus(g),
     (!last || full) &&
       'You see a ' + list(r.objects.map((o) => o.label + (o.open ? ' (open)' : ''))) + '. ' + cover,
     r.broken && 'The telephone cord is cut.',
@@ -93,9 +95,13 @@ export function start(seed) {
   record(
     g,
     'story',
-    'The Grand Estate’s front doors are chained from outside. Behind reception, a phone sits beside an open register and a rack of keys.\n\n“After midnight, contact the night manager in Room 204.”',
+    'The Grand Estate’s front doors are bound by two crossed chains. Behind reception, a phone sits beside an open register and a rack of keys.\n\n“After midnight, contact the night manager in Room 204.”',
   )
-  record(g, 'aside', 'Read the register. Find six items and escape through the side gate.')
+  record(
+    g,
+    'aside',
+    'Read the register. Find six items and escape through the lobby’s front doors.',
+  )
   return g
 }
 function info(g, c) {
@@ -164,7 +170,7 @@ function destination(g, q) {
       if (doors.length === 1) return doors[0]
       if (!doors.includes(g.previous)) return null
     }
-    if (q === 'outside') return ids.includes('yard') ? 'yard' : null
+    if (q === 'outside') return null
     return ids.includes(g.previous) ? g.previous : null
   }
   if (/^(up|down)(stairs| stairs)?$/.test(q)) {
@@ -178,7 +184,7 @@ function destination(g, q) {
     reception: 'lobby',
     corridor: 'gallery',
     hall: 'gallery',
-    garden: 'yard',
+    garden: 'winter',
     stairwell: 'stairs',
     'service stairs': 'east',
     'dining hall': 'dining',
@@ -187,7 +193,8 @@ function destination(g, q) {
     'laundry room': 'laundry',
     'maintenance room': 'workshop',
     'linen cupboard': 'linen',
-    courtyard: 'yard',
+    entrance: 'lobby',
+    'front doors': 'lobby',
   }
   q = Object.hasOwn(alias, q) ? alias[q] : q
   const exact = ids.find((x) => x === q || clean(name(g, x)) === q)
@@ -228,14 +235,6 @@ function collect(g, id) {
   }
 }
 
-export const stages = [
-  ['gate key', 'The chain slips to the gravel.'],
-  ['maintenance tool', 'You ease the cover off the control box.'],
-  ['flashlight', 'In the beam you find a burnt socket behind the wiring.'],
-  ['replacement fuse', 'A relay hums under your fingers.'],
-  ['security code', 'The red light goes out.'],
-  ['release key', 'The final lock gives. You slip through the gate into the rain.'],
-]
 function finish(g) {
   return (
     (g.outcome === 'won' ? 'ESCAPED' : 'YOU DIED') +
@@ -273,13 +272,15 @@ function action(g, c) {
     return { free: true, text: 'Following ' + item + ' — ' + details(g, item) + '.' }
   }
   if (/^(route|directions|path|how do i get) (to )?/.test(c)) {
-    const q = c.replace(/^(route|directions|path|how do i get) (to )?/, '')
+    const q = c
+      .replace(/^(route|directions|path|how do i get) (to )?/, '')
+      .replace(/^(front doors?|entrance|exit)$/, 'lobby')
     const ids = Object.keys(g.rooms)
     const options = ids.filter((id) => matches(name(g, id), q))
     const target =
       ids.find((id) => id === q || clean(name(g, id)) === q) ||
       (options.length === 1 ? options[0] : null)
-    if (!target) return 'Which location? Try “route to 307” or “route to side gate”.'
+    if (!target) return 'Which location? Try “route to 307” or “route to lobby”.'
     const steps = []
     for (let from = g.at; from !== target;) {
       from = route(g, from, target).first
@@ -295,6 +296,7 @@ function action(g, c) {
     .replace(/^(go|walk|move|climb|visit|cross|head) (to |onto |up )?/, '')
     .replace(/^center aisle$/, 'centre aisle')
     .replace(/^balcony$/, 'mezzanine')
+    .replace(/^(entrance|double doors|front door)$/, 'front doors')
   if (!g.hiding && Object.hasOwn(viewpoints[g.at] || {}, spot)) {
     const high = spot === 'mezzanine' || spot === 'stage'
     return act(
@@ -314,6 +316,7 @@ function action(g, c) {
           )
         return line([
           'You reach the ' + spot + '.',
+          spot === 'front doors' && lockStatus(g),
           spot === 'mezzanine' &&
             'Below the chandelier you can see the reception desk and the way to the dining room.',
           spot === 'stage' &&
@@ -442,6 +445,61 @@ function action(g, c) {
       return describe(g, true)
     })
   if (g.hiding) return 'You’re still hidden. You can peek, listen, wait or come out.'
+  const seal = c.match(
+    /^(?:set lock|press|enter symbols) ((?:moon|star|diamond|sun) (?:moon|star|diamond|sun) (?:moon|star|diamond|sun))$/,
+  )
+  const inspect =
+    /^(?:look at|inspect|examine|check|x) (?:front doors?|double doors?|chains?|seal|entrance)$/.test(
+      c,
+    )
+  if (
+    seal ||
+    inspect ||
+    /^(escape|leave hotel|exit hotel|open (?:front|double) doors?|unlock (?:front|double) doors?|cut chain|unlock padlock|use prism|use glass prism|go through front doors)$/.test(
+      c,
+    ) ||
+    (g.at === 'lobby' && c === 'exit')
+  ) {
+    if (g.at !== 'lobby') return 'Return to the lobby. The front doors are between the twin stairs.'
+    const lock = nextLock(g, c === 'cut chain' ? 2 : c === 'unlock padlock' ? 1 : 0)
+    const view = () => {
+      g.view = { turn: 0, spot: 'front doors' }
+    }
+    if (inspect || !lock || (c.includes('prism') && lock.bit))
+      return act(1, 0, () => {
+        view()
+        return line([
+          lockStatus(g),
+          lock?.bit
+            ? 'Type “escape” to work on the doors.'
+            : lock
+              ? clue(g)
+              : 'Check the notebook for missing parts.',
+        ])
+      })
+    if (lock.bit) {
+      if (seal) return 'The chains cover the seal. Try “escape” first.'
+      return act(
+        4,
+        lock.volume,
+        () => {
+          view()
+          return release(g, lock)
+        },
+        { repeat: c === 'escape' },
+      )
+    }
+    if (!seal)
+      return act(2, 1, () => {
+        view()
+        return clue(g) + ' Type “press” followed by three symbol names, separated by spaces.'
+      })
+    return act(2, 1, () => {
+      view()
+      const message = trySeal(g, seal[1])
+      return line([message, g.outcome && finish(g)])
+    })
+  }
   const special = interact(g, c, act, destination, discover)
   if (special) return special
   if (/^(?:(?:ride|take|use|call|enter) )?(?:service )?(?:elevator|lift)\b/.test(c)) {
@@ -500,17 +558,12 @@ function action(g, c) {
       return { walk: 'You return to a walk.', run: 'You’ll run.', quiet: 'You tread softly.' }[pace]
     })
   }
-  if (
-    /^(turn|switch|use|light|extinguish)\b/.test(c) &&
-    /lamp|light/.test(c) &&
-    !(g.at === 'gate' && c.startsWith('use'))
-  ) {
+  if (/^(turn|switch|use|light|extinguish)\b/.test(c) && /lamp|light/.test(c)) {
     const torch = c.includes('flashlight')
     if (torch && !g.bag.includes('flashlight')) return 'You don’t have a flashlight.'
-    if (torch && !g.field.charge) return 'Fit fresh batteries. The gate has its own reserve.'
+    if (torch && !g.field.charge) return 'Fit fresh batteries. One flash is reserved for the prism.'
     if (!torch && g.field.outages[r.floor])
       return 'The floor breaker is off. Use “toggle breaker” at the stairs.'
-    if (!torch && r.type === 'outside') return 'There’s no switch here.'
     return act(2, 0, () => {
       const on = /\bon\b/.test(c) || (!/\boff\b/.test(c) && !(torch ? g.light : r.lit))
       if (torch) g.light = on
@@ -532,33 +585,6 @@ function action(g, c) {
       g.bell = { id, when: g.time + 3 }
       return 'You dial ' + name(g, id) + ' and leave the receiver off the hook.'
     })
-  }
-  if (
-    /^(escape|leave hotel|open gate|unlock gate|use gate|go through gate|open side gate|exit hotel)$/.test(
-      c,
-    ) ||
-    (g.at === 'gate' && /^(use|install|enter code|repair|fix|exit$)/.test(c))
-  ) {
-    if (g.at !== 'gate')
-      return 'The front entrance is sealed. The side gate is beyond the courtyard.'
-    const missing = Object.keys(items).filter((i) => !g.bag.includes(i))
-    if (missing.length) return 'You still need the ' + list(missing) + '.'
-    const [item, msg] = stages[g.gate]
-    if (c.startsWith('use ') && !c.includes('gate') && !matches(item, c.slice(4).split(' on ')[0]))
-      return 'Next you need the ' + item + '.'
-    return act(
-      4,
-      2,
-      () => {
-        g.gate++
-        if (g.gate === 6) {
-          g.outcome = 'won'
-          return line([msg, finish(g)])
-        }
-        return msg + ' Next, the ' + stages[g.gate][0] + '.'
-      },
-      { repeat: /^(escape|leave hotel|exit hotel|go through gate|exit)$/.test(c) },
-    )
   }
   if (/^(drop|put down|discard) /.test(c)) {
     const q = c.replace(/^(drop|put down|discard) /, '')
@@ -629,7 +655,8 @@ function action(g, c) {
       })
     }
     if (/^(open|shut|close|lock|unlock)$/.test(verb)) {
-      if (/front|entrance/.test(q)) return 'Bolted from outside. The master key doesn’t fit.'
+      if (/front|entrance/.test(q))
+        return 'The master key opens guest rooms. Inspect the front doors in the lobby.'
       const id = destination(g, q === 'door' ? 'door' : q)
       const d = id && door(g, g.at, id)
       if (!d) return 'Which door? ' + exits(g)
@@ -658,8 +685,7 @@ function action(g, c) {
         )
       })
     }
-    if (/master key/.test(q)) return 'A small brass key. It fits every guest room.'
-    if (/gate|panel/.test(q) && g.at === 'gate') return act(1, 0, () => r.text)
+    if (/master key/.test(q)) return 'A long silver key. It fits every guest room.'
     return 'You can examine the ' + list(objects(g).map((o) => o.label)) + '.'
   }
 
@@ -720,7 +746,7 @@ function action(g, c) {
       }
       g.previous = g.at
       g.at = id
-      const through = room(g).type === 'hall' || ['dining', 'yard', 'kitchen'].includes(id)
+      const through = room(g).type === 'hall' || ['dining', 'kitchen'].includes(id)
       g.view = { turn: through && room(g).layout.portals[g.previous][0] === 0 ? 2 : 0 }
       g.focus = ''
       g.fatigue = fast ? g.fatigue + 1 : Math.max(0, g.fatigue - 1)

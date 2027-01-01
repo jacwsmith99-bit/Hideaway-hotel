@@ -1,4 +1,5 @@
 // One metre scale. Local north is -Z. A quarter turn rotates a room clockwise.
+export const stairX = 4.35
 export const rise = 4.6
 // A full extra storey over reception houses the public galleries.
 export const heightAt = (f) => rise * (f + (f >= 2 ? 1 : 0))
@@ -111,26 +112,6 @@ export function arrange(g) {
   join('s24', 's25', null, 3)
   join('s25', 's20', null, 3)
   join('office', 's20', 'closed', -3.7)
-  place('yard', 0, 44, 24, 12)
-  place('gate', 0, 55, 24, 10, 2)
-  place('garage', 17, 55, 10, 10, 2)
-  place('shed', 17, 44, 10, 12)
-  join('yard', 'dining', 'closed')
-  join('gate', 'yard')
-  join('gate', 'garage', null, 2.6)
-  join('yard', 'shed', 'closed', 2.6)
-  join('shed', 'kitchen', 'closed', 3)
-  row(['s30', 's31', 's32'], 27, 45)
-  row(['s35', 's34', 's33'], 27, 55)
-  join('shed', 's30', null, 2.7)
-  join('garage', 's35', 'closed', 2.7)
-  join('s32', 's33', null, 3)
-  row(['s42', 's41', 's40'], -37, 55)
-  row(['s43', 's44', 's45'], -37, 65)
-  join('s40', 'gate', null, 2.5)
-  join('s42', 's43', null, 3)
-  join('s45', 's40', null, 3)
-  join('s25', 's40', 'closed', 3)
   place('winter', 19, 12, 14, 20)
   place('baths', 36, 12, 20, 20)
   place('club', 33, 30, 14, 16)
@@ -140,14 +121,13 @@ export function arrange(g) {
   join('winter', 'baths', null, 4)
   join('baths', 'club', 'closed', 4)
   join('club', 'kitchen', 'closed')
-  join('s25', 'yard', 'closed')
   place('bar', -33, 5, 18, 14)
   join('office', 'bar', 'closed', 2)
   join('bar', 's20', null, 6)
   R.lobby.text =
-    'A double-height hall of veined marble. The grand staircase climbs to a gallery above the front doors. A red runner leads to the dining room.'
+    'A double-height hall of veined marble. Twin staircases frame the front doors. At the end of the red carpet, a glass seal catches the light.'
   R.dining.text =
-    'White linen, tarnished silver and twelve tables set for a midnight supper. The central aisle leads to the courtyard.'
+    'White linen, tarnished silver and twelve tables set for a midnight supper. The central aisle leads back to reception.'
   Object.assign(R.s20, {
     type: 'ballroom',
     hide: 'velvet curtain',
@@ -156,7 +136,7 @@ export function arrange(g) {
   Object.assign(R.s25, {
     type: 'library',
     hide: 'bookcase',
-    text: 'Two storeys of books rise above a shaded reading desk. A garden door opens onto the courtyard.',
+    text: 'Two storeys of books rise above a shaded reading desk. A door opens onto the ballroom.',
   })
   R.s21.type = 'music'
   R.s21.text = 'An upright piano stands in a small rehearsal room just off the ballroom.'
@@ -353,7 +333,7 @@ export function arrange(g) {
       })
     }
   }
-  g.estate = 1
+  g.estate = 2
   g.version = 3
   return g
 }

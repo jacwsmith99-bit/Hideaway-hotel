@@ -1,4 +1,4 @@
-import { liftX, normal, threshold, worldPoint, stairRun } from './plan.js?v=8'
+import { stairX, liftX, normal, threshold, worldPoint, stairRun } from './plan.js?v=9'
 
 const dist = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]))
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t)
@@ -23,9 +23,9 @@ export function obstacles(r) {
     rect(0, 6.25, 3, 0.9)
     for (const s of [-1, 1]) {
       rect(s * 5.6, 1.65, 0.96, 2.32)
-      rect(s * 5.55, -2, 0.8, 0.8)
+      rect(s * stairX, -4.92, 1.77, 4.72)
     }
-    rect(0, -4.9, 2.8, 4.95)
+    rect(0, -9.59, 2.84, 0.84)
     for (const s of [-1, 1]) for (const z of [-6, 0, 6]) rect(s * 7.7, z, 0.72, 0.72)
   } else if (r.type === 'ballroom') {
     rect(0, -9.6, 7.1, 1.8)
@@ -49,10 +49,8 @@ export function obstacles(r) {
     for (const x of [-1, 1]) rect(x * L.width * 0.26, 0, 1.45, 1.92)
   } else if (r.type === 'lounge') {
     for (const s of [-1, 1]) rect(s * 1.6, -1.8, 1.45, 1.57)
-  } else if (r.type === 'garage') rect(0, -1.85, 1.82, 2.7)
-  else if (['double', 'suite', 'twin'].includes(r.type))
+  } else if (['double', 'suite', 'twin'].includes(r.type))
     rect(0, -L.length / 2 + 1.5, r.type === 'twin' ? 1.84 : 1.24, 1.51)
-  else if (['Pond', 'Fountain', 'Pool terrace'].includes(r.name)) rect(0, -1.45, 1.86, 1.86)
   if (r.type === 'suite') rect(0, 1.1, 1.8, 0.85)
   for (const o of r.objects) {
     if (o.label === 'reception desk') continue
@@ -127,9 +125,10 @@ export function travel(g, from, to, start, end) {
     const path =
       r.type === 'lobby'
         ? [
-            [0, 4.6, -7.7],
-            [0, 0, -0.5],
-            [0, 0, 0.45],
+            [stairX, 4.6, -8.75],
+            [stairX, 4.6, -7.7],
+            [stairX, 0, -0.5],
+            [stairX, 0, 0.45],
           ]
         : r.type === 'ballroom'
           ? [

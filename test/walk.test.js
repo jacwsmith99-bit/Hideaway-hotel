@@ -1,6 +1,18 @@
+import { projection } from '../src/entrance.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { begin, advance, use, focus, move, shape, waypoint, callLift, sees } from '../src/walk.js'
+import {
+  begin,
+  pressSeal,
+  advance,
+  use,
+  focus,
+  move,
+  shape,
+  waypoint,
+  callLift,
+  sees,
+} from '../src/walk.js'
 import { route, room } from '../src/world.js'
 import { goal } from '../src/guide.js'
 import { stairRun, heightAt, worldPoint, liftX } from '../src/plan.js'
@@ -81,7 +93,7 @@ function useAt(g, target) {
   assert.ok(t, 'Cannot interact in ' + g.at + ' with ' + (target.to || target.o?.label))
   if (target.to) assert.equal(t.to, target.to)
   if (target.o) assert.equal(t.o, target.o)
-  use(g)
+  if (use(g) === 'seal') pressSeal(g, projection(g).reverse().join(' '))
 }
 function through(g, t) {
   const p = g.walk,
@@ -135,13 +147,13 @@ test('free movement respects solid fixtures, stair rails and locked doors', () =
   assert.ok(p.z > 19 && p.z < 19.21, 'reception desk')
   move(g, 3.5, 0)
   move(g, 0, 12.3 - p.z)
-  move(g, -3.5, 0)
+  move(g, 0.85, 0)
   move(g, 0, -8.8)
   assert.ok(Math.abs(p.y - heightAt(1) - 4.6) < 0.01)
-  move(g, 5, 0)
+  move(g, -4.35, 0)
   move(g, 0, 8)
   assert.ok(p.z < 4.1, 'guardrail')
-  move(g, -5, 0)
+  move(g, -4.35, 0)
   move(g, 0, 9)
   assert.equal(p.y, heightAt(1))
   g.at = 'w2'

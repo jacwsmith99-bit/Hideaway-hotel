@@ -20,6 +20,148 @@ export function texture(kind, label = '') {
     ctx.restore()
   }
   switch (kind) {
+    case 'rain':
+    case 'leaded':
+    case 'fanlight': {
+      const sky = ctx.createLinearGradient(0, 0, 0, h)
+      const open = kind === 'rain'
+      sky.addColorStop(0, open ? '#81abc4' : '#112633')
+      sky.addColorStop(0.65, open ? '#d5f6ff' : '#6b9da0')
+      sky.addColorStop(1, open ? '#7799a7' : '#294657')
+      rect(sky)
+      if (open) {
+        // The view beyond the threshold is a single misty backdrop.
+        // Layer the silhouettes inside the same small, cached texture.
+        for (let layer = 0; layer < 3; layer++) {
+          const tone = ['#92afbf', '#698798', '#3a576a'][layer]
+          for (let i = 0; i < 38; i++) {
+            const x = rand() * w,
+              y = 153 + layer * 12
+            const size = 18 + rand() * 36 + Math.abs(x - 128) * 0.48
+            if (layer && Math.abs(x - 128) < layer * 36) continue
+            rect(tone, x - 1, y - size, 2, size)
+            for (let b = 0; b < 12; b++) {
+              const r = (b + 2) * size * 0.017,
+                top = y - size + b * size * 0.067
+              path(
+                [
+                  [x - r, top + size * 0.24],
+                  [x, top],
+                  [x + r, top + size * 0.24],
+                ],
+                1,
+                tone,
+                tone,
+              )
+            }
+          }
+          rect(tone, 0, 153 + layer * 12, w, 40)
+        }
+        path(
+          [
+            [103, 155],
+            [147, 155],
+            [248, 256],
+            [1, 256],
+          ],
+          1,
+          '#9abaca',
+          '#90adbd',
+        )
+        for (let i = 0; i < 440; i++)
+          rect('#c7e2f449', rand() * 256, 156 + rand() * 100, rand() * 21, 1)
+        for (const x of [63, 193]) {
+          rect('#294455', x - 2, 126, 4, 58)
+          rect('#30434d', x - 6, 118, 12, 14)
+          rect('#ffdc97', x - 4, 119, 8, 10)
+          const light = ctx.createRadialGradient(x, 124, 2, x, 124, 19)
+          light.addColorStop(0, '#ffe7aeec')
+          light.addColorStop(1, '#ffc16500')
+          rect(light, x - 20, 104, 40, 40)
+          for (let i = 0; i < 34; i++)
+            rect('#ffdb9585', x - 4 + rand() * 8, 191 + rand() * 45, rand() * 6, 1)
+        }
+        rect('#b2d6f329')
+      }
+      for (let i = 0; i < 500; i++)
+        rect('#c3edf038', rand() * w, rand() * h, rand() * 2, rand() ** 3 * 59)
+      function path(coords, width, color, fill) {
+        ctx.beginPath()
+        for (const [x, y] of coords) ctx.lineTo(x, y)
+        if (fill) {
+          ctx.fillStyle = fill
+          ctx.fill()
+        }
+        ctx.lineWidth = width
+        ctx.strokeStyle = color
+        ctx.stroke()
+      }
+      const lead = '#151b22',
+        brass = '#dcb574'
+      if (kind === 'leaded') {
+        for (const side of [-1, 1]) {
+          const a = 128 + side * 105
+          path(
+            [
+              [a, 0],
+              [a, 256],
+            ],
+            8,
+            lead,
+          )
+          path(
+            [
+              [128, 0],
+              [128 + side * 74, 42],
+              [128 + side * 74, 214],
+              [128, 256],
+            ],
+            6,
+            lead,
+            '#16455488',
+          )
+          for (const y of [24, 232])
+            path(
+              [
+                [a, y],
+                [a - side * 26, y],
+                [a - side * 13, y + 12],
+                [a, y],
+              ],
+              3,
+              lead,
+              brass,
+            )
+        }
+        for (const r of [86, 66, 40, 16]) {
+          const shape = [
+            [128, 128 - r],
+            [128 + r * 0.69, 128],
+            [128, 128 + r],
+            [128 - r * 0.69, 128],
+            [128, 128 - r],
+          ]
+          path(shape, 5, lead, r === 66 || r === 16 ? '#e1ac56' : '#459fa9')
+        }
+      } else if (kind === 'fanlight') {
+        for (let i = -8; i <= 8; i++) {
+          const x = 128 + i * 20
+          path(
+            [
+              [x - 10, 128],
+              [x, 0],
+              [x + 10, 128],
+              [x, 256],
+              [x - 10, 128],
+            ],
+            2,
+            lead,
+            i % 2 ? brass : '#488995',
+          )
+        }
+      }
+      break
+    }
     case 'marble':
       rect('#c2b09a')
       for (let i = 0; i < 2; i++)

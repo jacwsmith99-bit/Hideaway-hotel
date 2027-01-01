@@ -1,4 +1,5 @@
-import { arrange } from './plan.js?v=8'
+import { entryNote } from './entrance.js?v=9'
+import { arrange } from './plan.js?v=9'
 // All mutable state, including the random stream, lives in the save.
 export function random(g) {
   g.rng = (Math.imul(1664525, g.rng) + 1013904223) >>> 0
@@ -41,12 +42,12 @@ export function route(g, from, to, sound = false) {
 }
 
 export const items = {
-  'gate key': ['office', 'luggage', '201', '302'],
-  'replacement fuse': ['laundry', 'workshop', 'linen', 'kitchen'],
-  'security code': ['office', '206', '301', 'dining'],
-  'maintenance tool': ['workshop', 'boiler', 'garage', 'shed'],
-  flashlight: ['204', '305', 'luggage', 'garage'],
-  'release key': ['shed', '306', 'linen', '203'],
+  'brass key': ['office', 'luggage', '201', '302'],
+  'lock oil': ['laundry', 'workshop', 'linen', 'kitchen'],
+  'glass prism': ['office', '206', '301', 'dining'],
+  'cutter jaws': ['workshop', 'boiler', 'basement', 'kitchen'],
+  flashlight: ['204', '305', 'luggage', 'dining'],
+  'cutter handles': ['laundry', '306', 'linen', '203'],
 }
 export const list = (words) => new Intl.ListFormat('en', { type: 'conjunction' }).format(words)
 
@@ -136,7 +137,7 @@ export function generate(seed) {
     previous: null,
     focus: '',
     outcome: '',
-    gate: 0,
+    unlocked: 0,
     encounters: 0,
     threat: false,
     log: [],
@@ -162,7 +163,7 @@ export function generate(seed) {
   add(
     'lobby',
     'Lobby',
-    'Rain ticks against the glass of the locked front entrance. A brass bell sits beside the register on the reception desk. A sign points through the dining room to the side gate.',
+    'Rain ticks against the glass of the locked front entrance. A brass bell sits beside the register on the reception desk. Two chains cross the front doors.',
     'reception desk|key rack',
     'counter',
   )
@@ -176,7 +177,7 @@ export function generate(seed) {
   add(
     'dining',
     'Dining room',
-    'Every place is set for breakfast. Water runs down the windows facing the courtyard.',
+    'Every place is set for breakfast. Water runs down the windows.',
     'sideboard|cutlery drawer',
     'table',
   )
@@ -207,34 +208,6 @@ export function generate(seed) {
     'A service stair runs up behind a fire door. A cold draught comes up from the basement.',
     'shelf|cabinet',
     'curtain',
-  )
-  add(
-    'yard',
-    'Courtyard',
-    'Rain boils in the puddles. A strip of gravel leads from the dining room to the gate.',
-    'planter|bench',
-    'hedge',
-  )
-  add(
-    'gate',
-    'Side gate',
-    'The chain is drawn tight. A service plate lists a gate key, a maintenance tool, a flashlight for the recessed contacts, a replacement fuse, a security code and a release key. With all six you could escape.',
-    'letterbox|drain',
-    'pillar',
-  )
-  add(
-    'garage',
-    'Garage',
-    'The inspection pit is full of brown water. Tyre marks end at the wall.',
-    'toolbox|glove box',
-    'car',
-  )
-  add(
-    'shed',
-    'Garden shed',
-    'The smell of cut grass clings to a coat on a peg.',
-    'coat|workbench',
-    'sacks',
   )
   add(
     'basement',
@@ -435,30 +408,6 @@ export function generate(seed) {
       ],
     ],
     [
-      1,
-      'outside',
-      [
-        'Rose garden|Bare stems scrape the iron fence.',
-        'Orchard|Rotten apples split beneath your shoes.',
-        'Mill path|Water moves under the stones.',
-        'Footbridge|The rails are slick with moss.',
-        'Pond|A row of hotel windows trembles on the surface.',
-        'Potting yard|Trays of dead seedlings sit in the rain.',
-      ],
-    ],
-    [
-      1,
-      'outside',
-      [
-        'Motor court|Rain gathers in two long tyre marks.',
-        'Carriage road|You can just see the lights of the hotel.',
-        'Pine walk|The trees lean over the fence.',
-        'Tennis court|The net has been cut down.',
-        'Pool terrace|A towel hangs from the rail.',
-        'Fountain|The stone basin is full of black leaves.',
-      ],
-    ],
-    [
       6,
       'attic',
       [
@@ -474,12 +423,11 @@ export function generate(seed) {
   circuits.forEach(([f, type, places], i) => {
     const [stuff, cover] = {
       utility: ['toolbox|locker', 'pipes'],
-      outside: ['bench|planter', 'hedge'],
       lounge: ['cabinet|writing desk', 'curtain'],
       attic: ['trunk|suitcase', 'trunk'],
     }[type]
     places.forEach((data, j) => {
-      const id = 's' + i + j,
+      const id = 's' + (f === 6 ? 5 : i) + j,
         [label, desc] = data.split('|')
       add(id, label, desc, stuff, cover, f)
       room(g, id).type = type
@@ -498,8 +446,8 @@ export function generate(seed) {
     [guestAt(4), guestAt(5), circuit(2), 'bar', 's20'],
     [circuit(1), circuit(0), 'p43'],
     [guestAt(3), guestAt(5), circuit(5), 'bridge2', 'bridge5'],
-    [circuit(0), circuit(4), 'p35'],
-    [guestAt(2), guestAt(4), circuit(3), 'baths', 'winter'],
+    [circuit(0), circuit(1), 'p35'],
+    [guestAt(2), guestAt(4), 'bridge2', 'baths', 'winter'],
     [guestAt(5), guestAt(3), circuit(5), 'club', 'bridge3', 'bridge4'],
   ]
   // The register gives broad leads. Signed work slips identify exact containers.
@@ -528,7 +476,7 @@ export function generate(seed) {
       .map(([item, id]) => item + ' — ' + name(g, id))
       .join('\n')
   room(g, 'lobby').objects[0].note += '\nFor directions, type “route to” and a location.'
-  const start = pick(g, ['garage', 'workshop', 'boiler', 'shed', 'w3', 'e3', 'laundry'])
+  const start = pick(g, ['s21', 'workshop', 'boiler', 's53', 'w3', 'e3', 'laundry'])
   g.keeper = {
     at: start,
     next: 10,
@@ -557,11 +505,9 @@ export function furnish(g) {
       ? 'double'
       : /^h\d|^[mew]\d/.test(id)
         ? 'hall'
-        : ['yard', 'gate'].includes(id)
-          ? 'outside'
-          : r.floor === 0
-            ? 'utility'
-            : id
+        : r.floor === 0
+          ? 'utility'
+          : id
     // Keep the original decorative random sequence for existing rooms.
     if (/^\d/.test(id)) roll()
     r.layout = { flip: roll() < 0.5 ? -1 : 1, style: Math.floor(roll() * 5) }
@@ -571,8 +517,9 @@ export function furnish(g) {
 
 // Preserve discovered objects, dropped items, the keeper and the active run.
 // The first release lacked the extra rooms. Populate those with empty furniture.
+const retired = /^(yard|gate|shed|garage|s[34]\d)$/
 export function migrate(g) {
-  if (g.version === 3 && g.estate) return g
+  if (g.version === 3 && g.estate === 2) return g
   if (g.version === 1) {
     const expanded = generate(g.seed)
     for (const [id, r] of Object.entries(expanded.rooms))
@@ -585,19 +532,135 @@ export function migrate(g) {
       }
     g.lift = expanded.lift
   }
+  const resetKeeper =
+    !g.walk ||
+    g.keeper.to === 'lobby' ||
+    ['lobby', 'dining', 'kitchen', 's25'].includes(g.keeper.at) ||
+    retired.test(g.keeper.at)
+  if (g.unlocked == null) retireGrounds(g)
   g.previous = null
-  g.keeper.to = null
+  if (resetKeeper || !g.rooms[g.keeper.to] || g.keeper.to === 'lobby') g.keeper.to = null
   g.keeper.last = null
   g.focus = ''
   furnish(g)
-  if (g.field) g.field.blocked = {}
+  if (g.walk) {
+    // Old stair and outdoor positions may now be inside a wall.
+    if (g.at === 'lobby' || (['dining', 'kitchen', 's25'].includes(g.at) && !g.hiding)) {
+      const L = g.rooms[g.at].layout
+      Object.assign(g.walk, {
+        x: L.x,
+        y: L.y,
+        z: L.z + (g.at === 'lobby' ? 3 : 0),
+        yaw: 0,
+        pitch: 0,
+        stair: null,
+        lift: null,
+        cover: null,
+      })
+      g.hiding = ''
+    }
+    const k = g.keeper,
+      L = g.rooms[k.at].layout
+    if (resetKeeper) Object.assign(k.body, { x: L.x, y: L.y, z: L.z, path: [], thinking: 0 })
+    else if (!k.to) k.body.path = []
+    g.walk.notice = ''
+    g.walk.revision++
+    if (g.walk.swing && !door(g, g.walk.swing.from, g.walk.swing.id)) delete g.walk.swing
+  }
+  if (g.field)
+    for (const key of Object.keys(g.field.blocked)) {
+      const [a, b] = key.split('/')
+      if (!g.rooms[a]?.links.includes(b)) delete g.field.blocked[key]
+    }
   for (const [id, memory] of Object.entries(g.seen)) {
+    if (!g.rooms[id]) {
+      delete g.seen[id]
+      continue
+    }
     memory.doors = Object.fromEntries(g.rooms[id].links.map((x) => [x, door(g, id, x)?.state]))
   }
   g.log.push({
     kind: 'aside',
-    text: 'The floor plan has changed. Type “look” for the current exits or “route to” followed by a destination for directions.',
+    text: 'The escape route now leads back to the chained front doors in the lobby. Check your notebook for updated leads.',
   })
   g.log = g.log.slice(-300)
   return g
+}
+
+// Convert runs made before the lobby entrance. Keep the player's discoveries,
+// including receipts for stashes that have to move back inside the building.
+function retireGrounds(g) {
+  const legacy = [
+    'gate key',
+    'replacement fuse',
+    'security code',
+    'maintenance tool',
+    'flashlight',
+    'release key',
+  ]
+  const mapping = Object.fromEntries(legacy.map((id, i) => [id, Object.keys(items)[i]]))
+  const rename = (id) => mapping[id] ?? id
+  const translate = (table) =>
+    Object.fromEntries(Object.entries(table).map(([key, val]) => [rename(key), val]))
+  const f = g.field
+  g.unlocked = 0
+  delete g.gate
+  g.bag = g.bag.map(rename)
+  g.hint = translate(g.hint)
+  if (f) {
+    f.jobs = translate(f.jobs)
+    f.leads = translate(f.leads)
+    f.track = rename(f.track)
+  }
+  const relocated = new Set()
+  for (const [id, r] of Object.entries(g.rooms)) {
+    if (retired.test(id)) {
+      for (const item of [...r.loose, ...r.objects.flatMap((o) => o.stash)])
+        relocated.add(rename(item))
+      delete g.rooms[id]
+    } else {
+      r.loose = r.loose.map(rename)
+      for (const o of r.objects) {
+        o.stash = o.stash.map(rename)
+        if (o.clue) o.clue = rename(o.clue)
+      }
+    }
+  }
+  if (!g.rooms[g.at]) {
+    g.at = 'lobby'
+    g.hiding = ''
+    g.threat = false
+  }
+  if (!g.rooms[g.keeper.at]) g.keeper.at = 'workshop'
+  if (!g.rooms[g.keeper.lead?.id]) g.keeper.lead = null
+  for (const id of Object.keys(g.keeper.marks)) if (!g.rooms[id]) delete g.keeper.marks[id]
+  g.lastSound = null
+  const updates = new Map()
+  for (const item of Object.keys(items)) {
+    if (!g.rooms[g.hint[item]] || relocated.has(item)) {
+      const id = ['luggage', 'office', 'workshop', 'basement', 'linen', 'kitchen', 'dining'].find(
+        (x) => !Object.values(g.hint).includes(x),
+      )
+      const o = g.rooms[id].objects[0]
+      g.hint[item] = id
+      if (relocated.has(item)) o.stash.push(item)
+      if (f) {
+        if (f.jobs[item]) f.jobs[item].label = o.label
+        if (f.leads[item] && !f.leads[item].receipt && !g.rooms[f.leads[item].id])
+          f.leads[item] = { id, label: o.label, exact: true }
+      }
+      updates.set(item, item + ' — ' + name(g, id) + ', ' + o.label)
+    }
+  }
+  function rewrite(line) {
+    if (line.includes('\n')) return line.split('\n').map(rewrite).join('\n')
+    for (const old of legacy) line = line.replaceAll(old, rename(old))
+    for (const [item, text] of updates)
+      if (line.includes(item + ' — ') || line.includes('Left the ' + item + ' in')) return text
+    return /side gate|courtyard/i.test(line) ? entryNote : line
+  }
+  for (const r of Object.values(g.rooms))
+    for (const o of r.objects) if (o.note) o.note = rewrite(o.note)
+  g.notes = g.notes.map(rewrite)
+  for (const entry of g.log) if (entry.kind !== 'command') entry.text = rewrite(entry.text)
 }

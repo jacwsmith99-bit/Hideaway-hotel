@@ -187,7 +187,7 @@ test('upgrading a connected hotel save adds new routes without replacing invento
   assert.ok(g.field.key)
   assert.deepEqual(g.notes, notes)
   assert.equal(g.rng, rng)
-  assert.equal(Object.keys(g.rooms).length, 240)
+  assert.equal(Object.keys(g.rooms).length, 224)
   assert.ok(g.rooms.lobby.links.includes('winter'))
   assert.ok(g.rooms.baths.links.includes('club'))
 })
