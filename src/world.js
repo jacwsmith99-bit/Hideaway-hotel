@@ -1,5 +1,5 @@
-import { entryNote } from './entrance.js?v=11'
-import { arrange } from './plan.js?v=11'
+import { entryNote } from './entrance.js?v=13'
+import { arrange } from './plan.js?v=13'
 // All mutable state, including the random stream, lives in the save.
 export function random(g) {
   g.rng = (Math.imul(1664525, g.rng) + 1013904223) >>> 0

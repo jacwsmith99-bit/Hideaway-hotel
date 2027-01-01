@@ -1,12 +1,12 @@
-import { noise } from '../src/keeper.js?v=11'
+import { noise } from '../src/keeper.js?v=13'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkIn, arrive, validate } from '../src/sections.js?v=11'
-import { objective, guidance, unlock, consume } from '../src/puzzles.js?v=11'
-import { shape, inside, exitTo, offset, spawn } from '../src/navigation.js?v=11'
-import { door, room } from '../src/world.js?v=11'
-import { move, focus, use, advance } from '../src/walk.js?v=11'
-import { threshold } from '../src/plan.js?v=11'
+import { checkIn, arrive, validate } from '../src/sections.js?v=13'
+import { objective, guidance, unlock, consume } from '../src/puzzles.js?v=13'
+import { shape, inside, exitTo, offset, spawn } from '../src/navigation.js?v=13'
+import { door, room } from '../src/world.js?v=13'
+import { move, focus, use, advance } from '../src/walk.js?v=13'
+import { threshold } from '../src/plan.js?v=13'
 
 function aim(g, t) {
   const p = g.walk

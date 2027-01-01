@@ -1,6 +1,7 @@
-import { room, door } from './world.js?v=11'
-import { worldPoint, normal, threshold, stairX, stairRun } from './plan.js?v=11'
-import { obstacles, clear } from './travel.js?v=11'
+import { fittings } from './fittings.js?v=13'
+import { room, door } from './world.js?v=13'
+import { worldPoint, normal, threshold, stairX, stairRun } from './plan.js?v=13'
+import { obstacles, clear } from './travel.js?v=13'
 
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const point = ([x, y, z]) => ({ x, y, z })
@@ -45,6 +46,7 @@ export function shape(g, id) {
       add(0, -L.length / 2 + 0.42, 2.5, 0.66)
   }
   if (
+    !r.section &&
     r.type === 'utility' &&
     freeFront &&
     !L.stair &&
@@ -70,8 +72,10 @@ export function shape(g, id) {
       }
   if (r.screen) add(r.screen.x, r.screen.z, 1.51, 0.48)
   if (r.type === 'reception') add(1, 1, 2.87, 0.93)
+  const fixtures = fittings(r)
+  for (const f of fixtures) add(f.x, f.z, f.halfX + 0.24, f.halfZ + 0.24)
   const objects = furniture.map((o) => ({ ...local(r, ...o.pos), o, index: r.objects.indexOf(o) }))
-  const result = { exits, objects, solids }
+  const result = { exits, objects, solids, fixtures }
   cache.set(r, result)
   return result
 }

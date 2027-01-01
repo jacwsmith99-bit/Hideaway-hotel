@@ -290,6 +290,61 @@ export function texture(kind, label = '') {
           rect('#bddcf135', rand() * 256, rand() * 256, 1, rand() ** 4 * 56)
       break
     }
+    case 'bindings': {
+      // A whole bank of individual book spines on one shared surface.
+      rect('#1b1412')
+      const leather = [
+        '#984931',
+        '#944031',
+        '#45625b',
+        '#426074',
+        '#734836',
+        '#d0a263',
+        '#664049',
+        '#595127',
+      ]
+      for (let row = 1; row <= 5; row++) {
+        let color = leather[0]
+        const y = (row * h) / 5 - 1
+        for (let x = 0; x < 254;) {
+          if (rand() < 0.35) color = leather[Math.floor(rand() * leather.length)]
+          const a = 5 + Math.floor(rand() * 9),
+            b = 29 + rand() * 17
+          if (rand() > 0.055) {
+            rect(color, x, y - b, a - 1, b)
+            rect('#0003', x, y - b, 2, b)
+            rect('#ffffff42', x + 2, y - b, 1, b)
+            for (const dy of [3, 6, b - 5]) rect('#d7b178', x + 1, y - b + dy, a - 3, 1)
+            rect('#321c1c', x + 1, y - b + 10, a - 3, 8)
+            for (let j = 0; j < 3; j++) rect('#cdad79', x + 2, y - b + 11 + j * 2, a - 5, 1)
+          }
+          x += a
+        }
+      }
+      break
+    }
+    case 'dial':
+      rect('#e8d4a6')
+      ctx.translate(128, 128)
+      for (let i = 0; i < 60; i++) {
+        ctx.rotate(Math.PI / 30)
+        rect('#37221c', -2, 106, 4, 10)
+        if (!(i % 5)) {
+          ctx.font = 'bold 26px Georgia'
+          ctx.textAlign = 'center'
+          ctx.fillStyle = '#37221c'
+          ctx.save()
+          ctx.translate(0, -87)
+          ctx.rotate((-i * Math.PI) / 30)
+          ctx.fillText(String(i ? i / 5 : 12), 0, 8)
+          ctx.restore()
+        }
+      }
+      ctx.rotate(-0.9)
+      rect('#281911', -5, -53, 10, 65)
+      ctx.rotate(2.06)
+      rect('#281911', -3, -86, 6, 104)
+      break
     case 'sign':
       rect('#231a12')
       rect('#ab8552', 2, 2, 252, 60)

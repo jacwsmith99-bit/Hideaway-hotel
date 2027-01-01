@@ -1,6 +1,6 @@
-import { room, edge, door } from './world.js?v=11'
-import { noise } from './keeper.js?v=11'
-import { shape, exitTo, distance } from './navigation.js?v=11'
+import { room, edge, door } from './world.js?v=13'
+import { noise } from './keeper.js?v=13'
+import { shape, exitTo, distance } from './navigation.js?v=13'
 
 export const supplies = [
   'bandage',

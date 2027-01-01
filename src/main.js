@@ -1,6 +1,6 @@
-import { lockStatus } from './entrance.js?v=11'
-import { firstPerson } from './firstperson.js?v=12'
-import { checkIn } from './sections.js?v=11'
+import { lockStatus } from './entrance.js?v=13'
+import { firstPerson } from './firstperson.js?v=13'
+import { checkIn, refurnish } from './sections.js?v=13'
 import {
   location as place,
   goal,
@@ -10,9 +10,9 @@ import {
   choices,
   knownPath,
   searched,
-} from './guide.js?v=11'
-import { migrate, items, name, room, door, edge } from './world.js?v=11'
-import { start, command } from './game.js?v=11'
+} from './guide.js?v=13'
+import { migrate, items, name, room, door, edge } from './world.js?v=13'
+import { start, command } from './game.js?v=13'
 
 const $ = (id) => document.getElementById(id)
 const log = $('log'),
@@ -23,6 +23,7 @@ const real = () => $('visual').value === 'walk'
 const saved = () => (real() ? liveSave : game)
 let liveSave = read(liveSlot)
 if (!liveSave?.sections) liveSave = null
+else refurnish(liveSave)
 function record(g) {
   const key = 'hideaway:best:' + g.difficulty
   const old = read(key) || { depth: 0, score: 0 }
@@ -255,7 +256,7 @@ if (![1, 2, 3].includes(game?.version) || !game.rooms?.[game.at] || !Array.isArr
 if (game) prepare(migrate(game))
 resize()
 menu()
-import('./view.js?v=11')
+import('./view.js?v=13')
   .then(({ createView }) => {
     paint = createView($('scene'))
     if (!$('menu').hidden) menu()

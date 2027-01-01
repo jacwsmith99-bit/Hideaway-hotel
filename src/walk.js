@@ -1,18 +1,18 @@
 // Continuous simulation. Positions are in building metres at foot level.
 // All persistent state is JSON. Derived geometry lives outside the save.
-import { nextLock, release, trySeal } from './entrance.js?v=11'
-import { start, discover } from './game.js?v=11'
-import { room, name, door, route, list, edge } from './world.js?v=11'
-import { stairX, stairRun, liftX } from './plan.js?v=11'
-import { local, shape, spawn, distance, invalidate } from './navigation.js?v=11'
-import { arrive } from './sections.js?v=11'
-import { guidance, handle } from './puzzles.js?v=11'
-import { sees as observed } from './perception.js?v=11'
-import { hunt } from './stalker.js?v=12'
-export { sees } from './stalker.js?v=12'
-export { shape } from './navigation.js?v=11'
-import { goal, observe, fixtures, interact } from './guide.js?v=11'
-import { noise, tick, audible } from './keeper.js?v=11'
+import { nextLock, release, trySeal } from './entrance.js?v=13'
+import { start, discover } from './game.js?v=13'
+import { room, name, door, route, list, edge } from './world.js?v=13'
+import { stairX, stairRun, liftX } from './plan.js?v=13'
+import { local, shape, spawn, distance, invalidate } from './navigation.js?v=13'
+import { arrive } from './sections.js?v=13'
+import { guidance, handle } from './puzzles.js?v=13'
+import { sees as observed } from './perception.js?v=13'
+import { hunt } from './stalker.js?v=13'
+export { sees } from './stalker.js?v=13'
+export { shape } from './navigation.js?v=13'
+import { goal, observe, fixtures, interact } from './guide.js?v=13'
+import { noise, tick, audible } from './keeper.js?v=13'
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
 export function begin(seed) {

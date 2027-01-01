@@ -1,11 +1,11 @@
-import { cameraFov } from './perception.js?v=11'
-import { neighborhood, sightlines, shaft } from './visibility.js?v=11'
-import { decorate, viewpoints } from './estate.js?v=11'
-import { heightAt, liftX, worldPoint, stairRun } from './plan.js?v=11'
-import { travel, track, motion, viaLift } from './travel.js?v=11'
+import { cameraFov } from './perception.js?v=13'
+import { neighborhood, sightlines, shaft } from './visibility.js?v=13'
+import { decorate, viewpoints } from './estate.js?v=13'
+import { heightAt, liftX, worldPoint, stairRun } from './plan.js?v=13'
+import { travel, track, motion, viaLift } from './travel.js?v=13'
 import * as T from '../vendor/three.module.min.js'
-import { texture } from './textures.js?v=11'
-import { edge, door, room, name } from './world.js?v=11'
+import { texture } from './textures.js?v=13'
+import { edge, door, room, name } from './world.js?v=13'
 
 const pi = Math.PI,
   brass = 0xc7924d,
@@ -230,7 +230,7 @@ export function createView(canvas) {
         for (const h of [0.1, 1.03, H - 0.12]) box(q, x, h, 0.08, wide, 0.13, 0.13, dark)
         for (const h of [1.12, H - 0.22]) box(q, x, h, 0.078, wide, 0.032, 0.075, brass)
         for (let j = a + 0.1; j < b; j += 0.72) box(q, j, 0.57, 0.08, 0.05, 0.84, 0.05, oak)
-        if (wide > 2.6 && sideWall && !service && !guest)
+        if (!r.section && wide > 2.6 && sideWall && !service && !guest)
           framed(q, x, 1.95, 0.1, 1.2, 0.74, 'landscape')
       }
       let from = -spanLength / 2
@@ -364,7 +364,13 @@ export function createView(canvas) {
     )
     {
       box(scene, 0, H + 0.06, 0, w, 0.12, d, mat(0xd4c9ab, 'plaster'))
-      if (!service && !L.height && r.type !== 'winter')
+      if (
+        !service &&
+        !L.height &&
+        r.type !== 'winter' &&
+        r.type !== 'service' &&
+        !(r.section && /^(Archives|Records)/.test(r.name))
+      )
         rug(scene, 0, 0, hall ? 1.65 : w * 0.58, d - 0.8)
       for (let z = hall ? -5 : 0; z <= (hall ? 5 : 0); z += 5) {
         tube(scene, 0, H - 0.11, z, 0.32, 0.11, dark)
@@ -409,8 +415,10 @@ export function createView(canvas) {
         bed(0.9, 1.4)
       } else bed(0, 2)
       framed(walls[0], 0, 2.35, 0.06, 1.38, 0.68, 'landscape')
-      framed(walls[flip === 1 ? 1 : 3], -2 * flip, 1.9, 0.095, 1.3, 1.45, 'window')
-      if (r.lit) point(scene, flip * (w / 2 - 0.55), 2, -2, 0x80b5e4, 4, 4)
+      const side = r.section ? 1 : flip,
+        windowZ = r.section ? -d / 2 + 1.39 : -2
+      framed(walls[side === 1 ? 1 : 3], windowZ * side, 1.9, 0.095, 1.3, 1.45, 'window')
+      if (r.lit) point(scene, side * (w / 2 - 0.55), 2, windowZ, 0x80b5e4, 4, 4)
     }
     decorate(r, id, {
       flat,
@@ -525,14 +533,18 @@ export function createView(canvas) {
         return
       }
       if (/wardrobe|locker|cabinet|pantry|cupboard|bookcase/.test(label)) {
+        const steel = r.section && (service || /^(Archives|Records)/.test(r.name))
         const tall = /wardrobe|locker|pantry/.test(label)
         top = tall ? 2.24 : 1.55
         box(p, 0, top / 2, -0.3, 1.44, top, 0.09, dark, true)
         for (const a of [-1, 1]) {
           box(p, a * 0.68, top / 2, 0, 0.095, top, 0.72, wood, true)
           const leaf = group(p, a * 0.68, 0, 0.371, o.open ? a * 1.39 : 0)
-          box(leaf, -a * 0.334, top / 2, 0, 0.66, top, 0.066, wood, true)
-          box(leaf, -a * 0.334, top / 2, 0.04, 0.54, top - 0.22, 0.035, oak)
+          box(leaf, -a * 0.334, top / 2, 0, 0.66, top, 0.066, steel ? 0x414944 : wood, true)
+          box(leaf, -a * 0.334, top / 2, 0.04, 0.54, top - 0.22, 0.035, steel ? 0x687573 : oak)
+          if (steel)
+            for (let i = 0; i < 4; i++)
+              box(leaf, -a * 0.334, top - 0.28 - i * 0.06, 0.063, 0.36, 0.024, 0.01, dark)
           ball(leaf, -a * 0.56, top * 0.48, 0.135, 0.045, 0.045, 0.05, brass)
         }
         for (const y of [0.06, 0.65, top - 0.07]) box(p, 0, y, 0, 1.46, 0.085, 0.72, wood)
@@ -760,7 +772,7 @@ export function createView(canvas) {
         box(scene, 0, 2.1, -3.94, 0.055, 0.79, 0.06, dark)
         box(scene, 0.25, 1.76, -3.93, 0.56, 0.068, 0.06, dark)
       }
-    } else if (service && frontFree && !L.stair) {
+    } else if (!r.section && service && frontFree && !L.stair) {
       if (id === 'boiler' || id === 's12' || id === 's02') {
         for (const a of [-1, 1]) {
           tube(scene, a * 0.98, 1.2, -2.9, 0.72, 2.4, 0x48615d)

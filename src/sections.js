@@ -1,8 +1,8 @@
 // The seed is split by purpose. Opening drawers or changing the AI's random
 // choices can never change a later lock or room.
-import { edge, room, door } from './world.js?v=11'
-import { shape, invalidate, spawn, across, inside } from './navigation.js?v=11'
-import { puzzle, letters, supplies } from './puzzles.js?v=11'
+import { edge, room, door } from './world.js?v=13'
+import { shape, invalidate, spawn, across, inside } from './navigation.js?v=13'
+import { puzzle, letters, supplies } from './puzzles.js?v=13'
 
 export function stream(seed, n, salt) {
   let a = (seed ^ Math.imul(n, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca6b)) >>> 0
@@ -318,6 +318,7 @@ function append(g, n) {
 }
 export function checkIn(seed, difficulty = 1) {
   const g = {
+    furnished: true,
     seed,
     rng: seed,
     difficulty,
@@ -460,4 +461,22 @@ export function arrive(g) {
   append(g, n + 1)
   g.notes = g.notes.filter((a) => a.n >= n - 1)
   k.acuity = Math.min(1, 0.15 + g.difficulty * 0.23 + n * 0.006)
+}
+
+// A saved walk or patrol may now be inside a new shelf. Only move an
+// affected actor and discard the old route through the empty room.
+export function refurnish(g) {
+  if (g.furnished) return
+  const k = g.keeper
+  for (const [id, p] of [
+    [g.at, g.walk],
+    [k.at, k.body],
+  ]) {
+    if (shape(g, id).solids.some(([x, z, X, Z]) => p.x > x && p.x < X && p.z > z && p.z < Z))
+      Object.assign(p, spawn(g, id))
+  }
+  k.body.path = []
+  k.body.thinking = 0
+  k.to = null
+  g.furnished = true
 }

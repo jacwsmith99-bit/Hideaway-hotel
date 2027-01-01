@@ -1,7 +1,7 @@
 // Decisions for continuous play. Only perception samples the player. Travel
 // uses room IDs from evidence and fixed copies of the last observed pose.
-import { room, edge, route, pick } from './world.js?v=11'
-import { sound, evidence } from './keeper.js?v=11'
+import { room, edge, route, pick } from './world.js?v=13'
+import { sound, evidence } from './keeper.js?v=13'
 import {
   shape,
   spawn,
@@ -15,8 +15,8 @@ import {
   pathLength,
   length,
   distance,
-} from './navigation.js?v=11'
-import { sees, visibleFrom, observePlayer, line, looks, facing } from './perception.js?v=11'
+} from './navigation.js?v=13'
+import { sees, visibleFrom, observePlayer, line, looks, facing } from './perception.js?v=13'
 export { sees }
 
 const pace = { routine: 1.55, stalk: 3.25, shadow: 1.92, wait: 2.35, evade: 6.35, commit: 5.45 }

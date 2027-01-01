@@ -1,4 +1,5 @@
-import { stairX } from './plan.js?v=11'
+import { dressRoom } from './furnishings.js?v=13'
+import { stairX } from './plan.js?v=13'
 // Viewpoints are in room-local metres. Last three values give the look target.
 export const viewpoints = {
   lobby: {
@@ -126,6 +127,7 @@ export function decorate(r, id, tools) {
     }
   }
   if (r.section) {
+    dressRoom(r, tools)
     // Unreachable tiers repeat the current section number above the player.
     if (r.impossible) {
       for (const side of [1, 3])
@@ -180,10 +182,10 @@ export function decorate(r, id, tools) {
       point(p, 0, 2.45, 0, 0x56ffb0, 24, 8)
       plaque(walls[0], -1.9, 2.55, 0.2, 'Sanctuary', 1.46)
     }
-    if (type === 'hall' || type === 'gallery') {
+    if (id.startsWith('h') && (type === 'hall' || type === 'gallery')) {
       for (const side of [1, 3])
         for (const sign of [-1, 1]) {
-          const x = sign * (d / 2 - 1.4)
+          const x = sign * (d / 2 - 0.59)
           const mount = group(walls[side], x, 2.03, 0.17)
           box(mount, 0, 0, 0, 0.15, 0.66, 0.11, walnut)
           tube(mount, 0, 0.04, 0.12, 0.095, 0.37, shine)
@@ -192,12 +194,6 @@ export function decorate(r, id, tools) {
     }
     if (H > 4.5 && type === 'gallery') chandelier(0, 0, 3.65, 1.25)
     if (type === 'utility') {
-      for (const sign of [-1, 1])
-        for (const j of [0, 1]) {
-          const x = sign * (w / 2 - 0.62 - j * 0.44)
-          tube(p, x, H / 2, -d / 2 + 0.33, 0.118, H, sign > 0 ? 0x815339 : 0x526267)
-          for (const h of [0.6, 1.76, 2.18]) tube(p, x, h, -d / 2 + 0.33, 0.14, 0.09, ink)
-        }
       for (const x of [-1, 1]) box(p, x, H - 0.12, 0, 0.16, 0.13, 3.9, shine)
     }
   }
@@ -383,7 +379,7 @@ export function decorate(r, id, tools) {
     for (const x of [-6, 0, 6]) framed(walls[0], x, 3.44, 0.16, 4, 4.45, 'window')
     for (const x of [-5, 5]) if (r.lit) point(p, x, 2, 0, 0x79dfff, 34, 14)
   }
-  if (type === 'library' || type === 'gallery') {
+  if (type === 'library' || (type === 'gallery' && !(r.section && id.startsWith('e')))) {
     for (const side of [0, 2])
       for (let i = -2; i <= 2; i++) {
         const wall = walls[side],
@@ -435,7 +431,13 @@ export function decorate(r, id, tools) {
         lamp(p, x, 0.59, 0)
         continue
       }
-      box(p, x, 0.56, 0, 2.12, 0.88, 3.3, wood)
+      if (r.section) {
+        for (const a of [-1, 1])
+          for (const b of [-1, 1]) box(p, x + a * 0.61, 0.44, b * 1.26, 0.18, 0.84, 0.18, walnut)
+        box(p, x, 0.871, 0, 2.12, 0.258, 3.3, wood)
+        box(p, x, 0.768, 0, 2.136, 0.036, 3.31, gold)
+        shadow(p, x, 0, 3.12, 4.51)
+      } else box(p, x, 0.56, 0, 2.12, 0.88, 3.3, wood)
       if (type === 'cards') {
         box(p, x, 1, 0, 1.96, 0.05, 3.13, 0x175749)
         for (let j = -3; j <= 3; j++)
@@ -460,7 +462,7 @@ export function decorate(r, id, tools) {
           tube(p, x, 1.14, s, 0.115, 0.19, ivory)
         }
       }
-      chandelier(x, 0, H - 0.88, 0.7)
+      if (!r.section) chandelier(x, 0, H - 0.88, 0.7)
     }
   }
   if (type === 'bar') {

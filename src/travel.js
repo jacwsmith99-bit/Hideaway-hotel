@@ -1,4 +1,4 @@
-import { stairX, liftX, normal, threshold, worldPoint, stairRun } from './plan.js?v=11'
+import { stairX, liftX, normal, threshold, worldPoint, stairRun } from './plan.js?v=13'
 
 const dist = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]))
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t)
