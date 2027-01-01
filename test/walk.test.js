@@ -180,7 +180,7 @@ test('a lift ride survives serialization and continues in real time', () => {
   assert.equal(g.walk.y, heightAt(4))
   assert.equal(g.walk.lift, null)
 })
-test('a closed door cuts off sight and a near ambush can kill an idle player', () => {
+test('a closed door cuts off sight and a single ambush cannot repeatedly wound an idle player', () => {
   const g = begin(3),
     p = g.walk,
     k = g.keeper
@@ -197,7 +197,8 @@ test('a closed door cuts off sight and a near ambush can kill an idle player', (
   advance(g, {}, 0.02)
   assert.equal(g.injury, 1)
   for (let i = 0; i < 250; i++) advance(g, {}, 0.04)
-  assert.equal(g.outcome, 'dead')
+  assert.equal(g.injury, 1)
+  assert.equal(g.outcome, '')
 })
 test('hiding in a bedroom conceals the player, locks movement and permits leaving', () => {
   const g = begin(2),

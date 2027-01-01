@@ -1,4 +1,4 @@
-import { crossingTime, random, pick, room, name, door, route, edge } from './world.js?v=9'
+import { crossingTime, random, pick, room, name, door, route, edge } from './world.js?v=10'
 
 // Senses are the only way a player position becomes a lead. A ringing
 // extension is as plausible a source as a person actually in that room.

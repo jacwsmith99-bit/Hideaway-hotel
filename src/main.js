@@ -1,6 +1,6 @@
-import { lockStatus } from './entrance.js?v=9'
-import { firstPerson } from './firstperson.js?v=9'
-import { begin } from './walk.js?v=9'
+import { lockStatus } from './entrance.js?v=10'
+import { firstPerson } from './firstperson.js?v=10'
+import { begin } from './walk.js?v=10'
 import {
   location as place,
   goal,
@@ -10,9 +10,9 @@ import {
   choices,
   knownPath,
   searched,
-} from './guide.js?v=9'
-import { migrate, items, name, room, door, edge } from './world.js?v=9'
-import { start, command } from './game.js?v=9'
+} from './guide.js?v=10'
+import { migrate, items, name, room, door, edge } from './world.js?v=10'
+import { start, command } from './game.js?v=10'
 
 const $ = (id) => document.getElementById(id)
 const log = $('log'),
@@ -243,7 +243,7 @@ if (![1, 2, 3].includes(game?.version) || !game.rooms?.[game.at] || !Array.isArr
 if (game) prepare(migrate(game))
 resize()
 menu()
-import('./view.js?v=9')
+import('./view.js?v=10')
   .then(({ createView }) => {
     paint = createView($('scene'))
     if (!$('menu').hidden) menu()

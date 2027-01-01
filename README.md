@@ -35,6 +35,8 @@ The twin staircases reach the mezzanine. For guest rooms, use the West or East s
 
 Each chain needs two items. Oil the brass lock and turn its key, or fit the cutter jaws to the handles to cut the iron chain. The iron chain hits the floor loudly. You can release either chain first and come back later. With both removed, shine the flashlight through the glass prism and use the three projected marks to solve the seal.
 
+The groundskeeper follows sounds, waits beside doorways and closes in when your back is turned. Catch him in the open and he’ll usually bolt for cover. Check blind corners before sprinting through them. If he gets between you and your only exit, he may rush you.
+
 The groundskeeper moves while you stand still. The notebook, room controls, lift selection and pause screen stop the clock. Progress saves locally every five seconds during play, on interactions, and when pausing or leaving the page. Death and escape clear the current slot. Real-time and command modes have separate saves. Choose the matching mode in Settings before continuing a previous run.
 
 ## Command play
@@ -73,14 +75,15 @@ Type `west`, `up`, `201` and `look behind me` to walk from reception to a guest 
 
 Run `node --test` with Node.js 20 or newer. No dependency install is required.
 
-- `src/walk.js` handles continuous movement, collisions, interactions, stair and lift travel and the keeper’s physical path and perception.
+- `src/walk.js` handles continuous movement, collisions, interactions, stairs and lift travel.
+- `src/stalker.js` chooses ambushes, retreats and attacks in real time. `src/perception.js` checks sight in both directions. `src/navigation.js` shares collision geometry between actors and routes the keeper across walkable surfaces.
 - `src/firstperson.js` handles controls, the live clock, HUD, notebook, pause and synthesized effects.
 - `src/entrance.js` shares the front door puzzle between walking and command modes.
 - `src/world.js` generates seeded rooms and clues, calculates routes and upgrades existing saves.
 - `src/plan.js` positions the rooms, derives matching doorways from shared walls and connects the stairs and lift.
 - `src/travel.js` plots routes around furniture and samples camera position, heading and elevator travel over time.
 - `src/guide.js` builds the shift book, notebook, supply interactions and suggested actions.
-- `src/keeper.js` handles sound, sight, memory, movement and encounters.
+- `src/keeper.js` handles shared sounds and evidence, plus command-mode encounters and movement.
 - `src/game.js` interprets commands, resolves actions and records camera intent. Use `start(seed)` and `command(game, text)` without a browser.
 - `src/estate.js` furnishes the public rooms and defines their walkable viewpoints.
 - `src/visibility.js` defines stair enclosures and follows open doorways up to five connections ahead. During play the renderer reuses nearby room batches and culls views through misaligned openings.

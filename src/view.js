@@ -1,10 +1,11 @@
-import { neighborhood, sightlines, shaft } from './visibility.js?v=9'
-import { decorate, viewpoints } from './estate.js?v=9'
-import { heightAt, liftX, worldPoint, stairRun } from './plan.js?v=9'
-import { travel, track, motion, viaLift } from './travel.js?v=9'
+import { cameraFov } from './perception.js?v=10'
+import { neighborhood, sightlines, shaft } from './visibility.js?v=10'
+import { decorate, viewpoints } from './estate.js?v=10'
+import { heightAt, liftX, worldPoint, stairRun } from './plan.js?v=10'
+import { travel, track, motion, viaLift } from './travel.js?v=10'
 import * as T from '../vendor/three.module.min.js'
-import { texture } from './textures.js?v=9'
-import { edge, door, room, name } from './world.js?v=9'
+import { texture } from './textures.js?v=10'
+import { edge, door, room, name } from './world.js?v=10'
 
 const pi = Math.PI,
   brass = 0xc7924d,
@@ -68,7 +69,7 @@ export function createView(canvas) {
     if (canvas.width === width && canvas.height === height && lens.aspect === aspect) return
     renderer.setSize(width, height, false)
     lens.aspect = aspect
-    lens.fov = live ? Math.min(93, Math.max(66, 80 / Math.sqrt(aspect))) : 63
+    lens.fov = live ? cameraFov(aspect) : 63
     lens.updateProjectionMatrix()
     return true
   }
@@ -1383,8 +1384,9 @@ export function createView(canvas) {
         if (actor.visible) {
           actor.position.set(b.x, b.y, b.z)
           actor.rotation.y = b.yaw + pi
+          const swing = ['evade', 'commit'].includes(g.keeper.mode) ? 0.65 : 0.39
           for (const { leg, arm, sign } of limbs) {
-            leg.rotation.x = b.path.length ? 0.39 * sign * Math.sin(b.stride) : 0
+            leg.rotation.x = b.path.length ? swing * sign * Math.sin(b.stride) : 0
             arm.rotation.x = -leg.rotation.x * 0.72
           }
         }

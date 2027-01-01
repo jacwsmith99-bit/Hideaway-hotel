@@ -1,4 +1,4 @@
-import { stairX } from './plan.js?v=9'
+import { stairX } from './plan.js?v=10'
 // Viewpoints are in room-local metres. Last three values give the look target.
 export const viewpoints = {
   lobby: {

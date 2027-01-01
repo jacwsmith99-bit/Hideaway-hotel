@@ -1,7 +1,7 @@
-import { entryNote, lockStatus, nextLock } from './entrance.js?v=9'
-import { viewpoints } from './estate.js?v=9'
-import { room, name, items, door, route, list, random, edge } from './world.js?v=9'
-import { noise, sound } from './keeper.js?v=9'
+import { entryNote, lockStatus, nextLock } from './entrance.js?v=10'
+import { viewpoints } from './estate.js?v=10'
+import { room, name, items, door, route, list, random, edge } from './world.js?v=10'
+import { noise, sound } from './keeper.js?v=10'
 
 const needs = Object.keys(items)
 const jobs = ['porter', 'electrician', 'cashier', 'mechanic', 'watchman', 'locksmith']

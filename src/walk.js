@@ -1,102 +1,17 @@
 // Continuous simulation. Positions are in building metres at foot level.
 // All persistent state is JSON. Derived geometry lives outside the save.
-import { nextLock, release, trySeal } from './entrance.js?v=9'
-import { start, discover } from './game.js?v=9'
-import { room, name, door, route, list, edge } from './world.js?v=9'
-import { stairX, worldPoint, normal, threshold, stairRun, liftX } from './plan.js?v=9'
-import { obstacles, clear, travel, approach } from './travel.js?v=9'
-import { goal, observe, fixtures, interact } from './guide.js?v=9'
-import { plan, evidence, noise, tick, sound, audible } from './keeper.js?v=9'
+import { nextLock, release, trySeal } from './entrance.js?v=10'
+import { start, discover } from './game.js?v=10'
+import { room, name, door, route, list, edge } from './world.js?v=10'
+import { stairX, stairRun, liftX } from './plan.js?v=10'
+import { local, shape, spawn, distance, invalidate } from './navigation.js?v=10'
+import { hunt } from './stalker.js?v=10'
+export { sees } from './stalker.js?v=10'
+export { shape } from './navigation.js?v=10'
+import { goal, observe, fixtures, interact } from './guide.js?v=10'
+import { noise, tick, audible } from './keeper.js?v=10'
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
-const point = ([x, y, z]) => ({ x, y, z })
-const eye = (a) => [a.x, a.y + 1.55, a.z]
-const local = (r, x, z) => point(worldPoint(r, x, 0, z))
-const cache = new WeakMap()
-export function shape(g, id) {
-  const r = room(g, id)
-  if (cache.has(r)) return cache.get(r)
-  const L = r.layout
-  const exits = r.links.map((to) => {
-    const d = door(g, id, to),
-      [nx, nz] = normal(r, to)
-    const stair = r.floor !== room(g, to).floor
-    return {
-      ...point(threshold(r, to)),
-      to,
-      nx,
-      nz,
-      stair,
-      d,
-      half: d ? 0.39 : !stair && L.height && room(g, to).layout.height ? 1.23 : 0.55,
-    }
-  })
-  // A moved trolley leaves no invisible collision box or search prompt.
-  const moved = Object.values(g.field.blocked).some((b) => b.kind === 'cart' && b.from === id)
-  const furniture = moved ? r.objects.filter((o) => o.label !== 'trolley') : r.objects
-  const solids = obstacles(moved ? { ...r, objects: furniture } : r)
-  const add = (x, z, w, h) => {
-    const pos = local(r, x, z)
-    if (L.rotation % 2) [w, h] = [h, w]
-    solids.push([pos.x - w, pos.z - h, pos.x + w, pos.z + h])
-  }
-  const freeFront =
-    L.lift === undefined && !Object.values(L.portals).some(([s, x]) => s === 0 && Math.abs(x) < 3)
-  if (freeFront) {
-    if (['kitchen', 's04', 's00', 's15'].includes(id)) add(0, -L.length / 2 + 0.68, 2.42, 0.91)
-    if (
-      ['office', 'luggage', 'linen', 'workshop', 's51', 's54'].includes(id) ||
-      /^p\d[15]/.test(id)
-    )
-      add(0, -L.length / 2 + 0.42, 2.5, 0.66)
-  }
-  if (
-    r.type === 'utility' &&
-    freeFront &&
-    !L.stair &&
-    !['workshop', 's04', 's00', 's15'].includes(id)
-  ) {
-    if (['boiler', 's12', 's02'].includes(id)) add(0, -2.9, 1.93, 1)
-    else add(0, -4, 1.72, 0.53)
-  }
-  if (id === 's53' && freeFront) add(0, -4.2, 1.38, 0.43)
-  if (id === 'basement') add(L.width / 2 - 0.1, -3, 0.35, 1)
-  if (id === 'office') add(0, -L.length / 2 + 0.84, 1.58, 1)
-  if (/^m\d$/.test(id)) add(L.width / 2 - 0.53, -1.9, 0.67, 0.8)
-  if (r.type === 'library')
-    for (const side of [0, 2])
-      for (let i = -2; i <= 2; i++) {
-        const x = i * L.width * 0.185
-        if (
-          !Object.values(L.portals).some(
-            ([s, t]) => side === s && Math.abs(t - x) < L.width * 0.093 + 0.85,
-          )
-        )
-          add(side ? -x : x, (side ? 1 : -1) * (L.length / 2 - 0.48), L.width * 0.09 + 0.1, 0.57)
-      }
-  const objects = furniture.map((o) => ({ ...local(r, ...o.pos), o, index: r.objects.indexOf(o) }))
-  const result = { exits, objects, solids }
-  cache.set(r, result)
-  return result
-}
-
-function spawn(g, id) {
-  const r = room(g, id),
-    L = r.layout
-  for (let radius = 0; radius < Math.max(L.D, L.W); radius += 0.4)
-    for (let i = 0; i < 12; i++) {
-      const x = L.x + radius * Math.cos((i * Math.PI) / 6),
-        z = L.z + radius * Math.sin((i * Math.PI) / 6)
-      if (
-        Math.abs(x - L.x) < L.W / 2 - 0.4 &&
-        Math.abs(z - L.z) < L.D / 2 - 0.4 &&
-        !shape(g, id).solids.some(([a, b, c, d]) => x > a && x < c && z > b && z < d)
-      )
-        return { x, y: L.y, z }
-    }
-  throw Error('No floor space in ' + id)
-}
 export function begin(seed) {
   const g = start(seed)
   g.walk = {
@@ -116,7 +31,15 @@ export function begin(seed) {
     eye: 1.58,
     heading: true,
   }
-  g.keeper.body = { ...spawn(g, g.keeper.at), yaw: 0, stride: 0, path: [], thinking: 0 }
+  g.keeper.next = 0
+  g.keeper.body = {
+    navigation: 1,
+    ...spawn(g, g.keeper.at),
+    yaw: 0,
+    stride: 0,
+    path: [],
+    thinking: 0,
+  }
   return g
 }
 export function tell(g, text, seconds = 4) {
@@ -488,8 +411,8 @@ export function perform(g, cmd, to) {
   p.effect = 'key'
   const cleared = to && g.field.blocked[edge(g.at, to)]
   const message = result.apply()
-  if (cmd === 'push cart') cache.delete(r)
-  if (cmd === 'clear' && cleared?.kind === 'cart') cache.delete(room(g, cleared.from))
+  if (cmd === 'push cart') invalidate(r)
+  if (cmd === 'clear' && cleared?.kind === 'cart') invalidate(room(g, cleared.from))
   if (cmd === 'use vending machine') {
     p.stamina = 1
     p.tired = false
@@ -667,175 +590,11 @@ function ride(g, dt) {
   }
 }
 
-// The keeper gets observations, never the unobserved player's destination.
-// Room planning and furniture routing run only on decisions, not per frame.
-export function sees(g) {
-  const k = g.keeper,
-    b = k.body,
-    p = g.walk
-  if (g.hiding || p.lift || Math.abs(p.y - b.y) > 1.7) return false
-  if (p.stair && k.to && distance(b, p) < 0.95) return true
-  const d = distance(b, p)
-  if (d > (g.light ? 19 : !room(g).lit ? 2 : p.crouch ? 5.5 : 12)) return false
-  if (d > 2.6 && Math.cos(direction({ walk: b }, p)) < 0.12) return false
-  if (g.at !== k.at) {
-    const e = shape(g, k.at).exits.find((e) => e.to === g.at)
-    if (!e || e.stair || (e.d && e.d.state !== 'open')) return false
-    const axis = e.nx ? 'x' : 'z',
-      side = e.nx ? 'z' : 'x',
-      t = (e[axis] - b[axis]) / (p[axis] - b[axis])
-    if (
-      !(t >= 0 && t <= 1) ||
-      Math.abs(b[side] + (p[side] - b[side]) * t - e[side]) > e.half + 0.18
-    )
-      return false
-  }
-  return [k.at, g.at].every((id) =>
-    clear(
-      eye(b),
-      eye(p),
-      shape(g, id).solids.filter(([a, z, c, d]) => !(b.x >= a && b.x <= c && b.z >= z && b.z <= d)),
-    ),
-  )
-}
-function walkPath(g, to, end) {
-  const k = g.keeper,
-    b = k.body
-  b.path = travel(g, k.at, to, eye(b), eye(end))
-    .slice(1)
-    .map(([x, y, z]) => ({ x, y: y - 1.55, z }))
-  k.to = to === k.at ? null : to
-}
-function decide(g) {
-  const k = g.keeper,
-    b = k.body,
-    p = g.walk
-  if (!k.to && sees(g)) {
-    evidence(g, g.at, 'sight')
-    if (k.at === g.at) {
-      if (distance(p, b) < 4.4 || room(g).links.length === 1 || k.mode === 'commit') {
-        k.mode = 'commit'
-        b.until = p.clock + 2
-        if (!p.stair) walkPath(g, k.at, p)
-        return
-      }
-      // Freeze in cover or back away from a long exposed sightline.
-      if (!b.path.length) {
-        const exits = shape(g, k.at).exits.filter(
-          (e) => !e.stair && distance(e, p) > distance(b, p),
-        )
-        if (exits.length) {
-          const { to } = exits.sort((a, c) => distance(a, b) - distance(c, b))[0]
-          walkPath(g, to, point(approach(room(g, to), k.at)))
-        }
-      }
-    }
-  }
-  if (b.path.length || g.time < k.next) return
-  plan(g)
-  if (k.to) {
-    const dest = room(g, k.to)
-    const end = point(approach(dest, k.at, 1.05))
-    walkPath(g, k.to, end)
-  } else if (k.mode === 'wait' && k.lead && k.lead.id !== k.at) {
-    // Stand to the side of a suspected exit, outside the door's sightline.
-    const e = shape(g, k.at).exits.find((t) => t.to === k.lead.id)
-    if (!e) return
-    const r = room(g, k.at),
-      L = r.layout
-    const post = point(approach(r, e.to, 0.88))
-    for (const shift of e.stair ? [0] : [1.28, -1.28, 0]) {
-      const at = { ...post, x: post.x - e.nz * shift, z: post.z + e.nx * shift }
-      if (
-        Math.abs(at.x - L.x) > L.W / 2 - 0.32 ||
-        Math.abs(at.z - L.z) > L.D / 2 - 0.32 ||
-        !clear(eye(at), eye(at), shape(g, k.at).solids)
-      )
-        continue
-      if (distance(b, at) > 0.18) walkPath(g, k.at, at)
-      else b.yaw = Math.atan2(b.x - e.x, b.z - e.z)
-      break
-    }
-  }
-}
-function stalk(g, dt) {
-  const p = g.walk,
-    k = g.keeper,
-    b = k.body
-  if (p.grace > 0 || g.time < 65) return
-  if ((b.thinking -= dt) <= 0) {
-    b.thinking = 0.32
-    decide(g)
-  }
-  if (b.path.length) {
-    const dest = b.path[0],
-      d = Math.hypot(dest.x - b.x, dest.y - b.y, dest.z - b.z)
-    if (k.to) {
-      const key = edge(k.at, k.to),
-        block = g.field.blocked[key]
-      const gate = door(g, k.at, k.to)
-      const near =
-        (block || (gate && gate.state !== 'open')) &&
-        distance(b, point(threshold(room(g, k.at), k.to))) < 1.28
-      if (block && near) {
-        if (block.until === undefined) {
-          block.until = p.clock + (block.kind === 'wedge' ? 18 : 12)
-          sound(
-            g,
-            block.from,
-            block.kind === 'wedge' ? 'Something scrapes beneath the door.' : 'A wheel squeaks.',
-            3,
-          )
-        }
-        if (p.clock < block.until) return
-        if (block.kind === 'cart') cache.delete(room(g, block.from))
-        delete g.field.blocked[key]
-        change(g)
-      }
-      if (gate && near && gate.state !== 'open') {
-        gate.state = 'open'
-        change(g)
-        sound(g, k.at, 'A latch clicks.', 2)
-      }
-    }
-    const step = Math.min(d, dt * (k.mode === 'commit' ? 3.5 : k.mode === 'routine' ? 1.38 : 2.07))
-    if (d > 0) {
-      b.yaw = Math.atan2(b.x - dest.x, b.z - dest.z)
-      for (const key of ['x', 'y', 'z']) b[key] += ((dest[key] - b[key]) * step) / d
-      b.stride += step * 3.9
-    }
-    if (d <= step) {
-      b.path.shift()
-      if (!b.path.length && k.to) {
-        k.last = k.at
-        k.at = k.to
-        k.to = null
-        k.next = g.time + 1
-        k.until = 0
-      }
-    }
-  } else if (k.mode === 'commit' && p.clock > b.until) {
-    k.mode = 'wait'
-    k.next = g.time + 1
-  }
-  if (g.hiding || p.lift || Math.abs(b.y - p.y) > 1.25 || distance(p, b) > 0.95 || !sees(g)) return
-  g.injury++
-  g.encounters++
-  p.grace = 4.5
-  // Finish an underway crossing after the struggle, so the actor stays
-  // in the correct room and on the correct floor.
-  if (!k.to) b.path = []
-  k.mode = 'wait'
-  k.next = g.time + 5
-  p.effect = 'hit'
-  if (g.injury >= 3) {
-    g.outcome = 'dead'
-    tell(g, 'His hand closes around your throat. The hotel falls silent.')
-  } else tell(g, 'He grabs you. Run!  ·  ' + g.injury + ' / 3 wounds', 4)
-}
 export function advance(g, input, dt) {
   if (g.outcome) return
   const p = g.walk
+  const startX = p.x,
+    startZ = p.z
   p.clock += dt
   if (p.swing && p.clock - p.swing.time >= 0.44) {
     const closing = door(g, p.swing.from, p.swing.id)?.state !== 'open'
@@ -878,5 +637,6 @@ export function advance(g, input, dt) {
       p.effect = fast ? 'run' : p.crouch ? 'quiet' : 'step'
     }
   }
-  stalk(g, dt)
+  const warning = hunt(g, dt, p.x - startX, p.z - startZ)
+  if (warning) tell(g, warning, 4)
 }

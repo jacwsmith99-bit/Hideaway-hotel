@@ -1,4 +1,4 @@
-import { lockStatus, symbols, projection } from './entrance.js?v=9'
+import { lockStatus, symbols, projection } from './entrance.js?v=10'
 import {
   actions,
   pressSeal,
@@ -11,9 +11,9 @@ import {
   tell,
   use,
   waypoint,
-} from './walk.js?v=9'
-import { cameras, details, goal } from './guide.js?v=9'
-import { items, name, room, route } from './world.js?v=9'
+} from './walk.js?v=10'
+import { cameras, details, goal } from './guide.js?v=10'
+import { items, name, room, route } from './world.js?v=10'
 
 const $ = (id) => document.getElementById(id)
 const limit = (n, low, high) => Math.max(low, Math.min(high, n))
@@ -546,6 +546,7 @@ export function firstPerson({ save, exit, paint }) {
     if (!p.muted) {
       if (p.effect) fx.play(p.effect)
       if (
+        !['shadow', 'wait'].includes(g.keeper.mode) &&
         Math.floor(b.stride / 10) !== previousStep &&
         Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z) < 6 &&
         (g.keeper.at === g.at || g.keeper.to === g.at)
@@ -560,6 +561,7 @@ export function firstPerson({ save, exit, paint }) {
     if (active()) {
       const dt = limit((time - last) / 1000, 0, 0.35),
         p = g.walk
+      p.aspect = window.innerWidth / Math.max(1, window.innerHeight)
       if (!p.lift) {
         p.yaw += dt * 2 * (key('ArrowLeft') - key('ArrowRight'))
         p.pitch = limit(p.pitch + dt * 1.6 * (key('ArrowUp') - key('ArrowDown')), -1.31, 1.29)
