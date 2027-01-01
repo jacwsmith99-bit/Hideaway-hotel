@@ -1,5 +1,5 @@
-import { firstPerson } from './firstperson.js?v=7'
-import { begin } from './walk.js?v=7'
+import { firstPerson } from './firstperson.js?v=8'
+import { begin } from './walk.js?v=8'
 import {
   location as place,
   goal,
@@ -9,9 +9,9 @@ import {
   choices,
   knownPath,
   searched,
-} from './guide.js?v=7'
-import { migrate, items, name, room, door, edge } from './world.js?v=7'
-import { start, command } from './game.js?v=7'
+} from './guide.js?v=8'
+import { migrate, items, name, room, door, edge } from './world.js?v=8'
+import { start, command } from './game.js?v=8'
 
 const $ = (id) => document.getElementById(id)
 const log = $('log'),
@@ -241,7 +241,7 @@ if (![1, 2, 3].includes(game?.version) || !game.rooms?.[game.at] || !Array.isArr
 if (game) prepare(migrate(game))
 resize()
 menu()
-import('./view.js?v=7')
+import('./view.js?v=8')
   .then(({ createView }) => {
     paint = createView($('scene'))
     if (!$('menu').hidden) menu()

@@ -1,11 +1,11 @@
 // Continuous simulation. Positions are in building metres at foot level.
 // All persistent state is JSON. Derived geometry lives outside the save.
-import { start, discover, stages } from './game.js?v=7'
-import { room, name, items, door, route, list } from './world.js?v=7'
-import { worldPoint, normal, threshold, stairRun, liftX } from './plan.js?v=7'
-import { obstacles, clear, travel, approach } from './travel.js?v=7'
-import { goal, observe } from './guide.js?v=7'
-import { plan, evidence, noise, tick, sound, audible } from './keeper.js?v=7'
+import { start, discover, stages } from './game.js?v=8'
+import { room, name, items, door, route, list, edge } from './world.js?v=8'
+import { worldPoint, normal, threshold, stairRun, liftX } from './plan.js?v=8'
+import { obstacles, clear, travel, approach } from './travel.js?v=8'
+import { goal, observe, fixtures, interact } from './guide.js?v=8'
+import { plan, evidence, noise, tick, sound, audible } from './keeper.js?v=8'
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -31,7 +31,10 @@ export function shape(g, id) {
       half: d ? 0.39 : !stair && L.height && room(g, to).layout.height ? 1.23 : 0.55,
     }
   })
-  const solids = obstacles(r)
+  // A moved trolley leaves no invisible collision box or search prompt.
+  const moved = Object.values(g.field.blocked).some((b) => b.kind === 'cart' && b.from === id)
+  const furniture = moved ? r.objects.filter((o) => o.label !== 'trolley') : r.objects
+  const solids = obstacles(moved ? { ...r, objects: furniture } : r)
   const add = (x, z, w, h) => {
     const pos = local(r, x, z)
     if (L.rotation % 2) [w, h] = [h, w]
@@ -57,6 +60,7 @@ export function shape(g, id) {
     else add(0, -4, 1.72, 0.53)
   }
   if (id === 's53' && freeFront) add(0, -4.2, 1.38, 0.43)
+  if (id === 'basement') add(L.width / 2 - 0.1, -3, 0.35, 1)
   if (id === 'office') add(0, -L.length / 2 + 0.84, 1.58, 1)
   if (/^m\d$/.test(id)) add(L.width / 2 - 0.53, -1.9, 0.67, 0.8)
   if (id === 'gate') add(0, -3.6, 2.33, 0.5)
@@ -71,7 +75,7 @@ export function shape(g, id) {
         )
           add(side ? -x : x, (side ? 1 : -1) * (L.length / 2 - 0.48), L.width * 0.09 + 0.1, 0.57)
       }
-  const objects = r.objects.map((o, index) => ({ ...local(r, ...o.pos), o, index }))
+  const objects = furniture.map((o) => ({ ...local(r, ...o.pos), o, index: r.objects.indexOf(o) }))
   const result = { exits, objects, solids }
   cache.set(r, result)
   return result
@@ -95,11 +99,6 @@ function spawn(g, id) {
 }
 export function begin(seed) {
   const g = start(seed)
-  // Only spawn pocket supplies with real-time uses.
-  for (const r of Object.values(g.rooms))
-    for (const o of r.objects)
-      if (o.bonus && !['bandage', 'painkillers', 'batteries', 'glass bottle'].includes(o.bonus))
-        o.bonus = 'glass bottle'
   g.walk = {
     ...local(room(g), 0, 8.56),
     yaw: 0,
@@ -221,6 +220,7 @@ function valid(g, x, z) {
     const pass = exits.find(
       (e) =>
         (!e.d || e.d.state === 'open') &&
+        !g.field.blocked[edge(g.at, e.to)] &&
         (x - e.x) * e.nx + (z - e.z) * e.nz > -0.261 &&
         Math.abs((z - e.z) * e.nx - (x - e.x) * e.nz) < e.half,
     )
@@ -297,8 +297,31 @@ function targets(g) {
       label = g.field.key ? 'Check key rack' : 'Take master key'
     return { ...t, label, kind: 'object', reach: o.label === 'reception desk' ? 3.15 : 2.15 }
   })
+  if (g.at === 'office')
+    out.push({
+      ...local(r, 0, -L.length / 2 + 1.4),
+      kind: 'security',
+      reach: 2.65,
+      label: 'Cameras & office safe',
+    })
+  if (g.at === 'basement')
+    out.push({
+      ...local(r, L.width / 2 - 0.2, -3),
+      kind: 'security',
+      reach: 2.45,
+      label: 'Security power & supplies',
+    })
+  if (/^m\d$/.test(g.at))
+    out.push({
+      ...local(r, L.width / 2 - 0.94, -1.9),
+      kind: 'soda',
+      reach: 2,
+      label: 'Use vending machine',
+    })
   for (const e of exits)
-    if (e.d) {
+    if (g.field.blocked[edge(g.at, e.to)]) {
+      out.push({ ...e, kind: 'clear', reach: 2.2, label: 'Clear passage to ' + name(g, e.to) })
+    } else if (e.d) {
       const locked = e.d.state === 'locked'
       out.push({
         ...e,
@@ -384,6 +407,89 @@ export function waypoint(g) {
         objects[g.at === 'lobby' && objective.label === 'Master key' ? 1 : 0]
   return { ...target, title: objective.label }
 }
+// Contextual secondary actions share the command game's effects. The walking
+// simulation owns the clock and movement, so never run a turn or move the actor here.
+export function actions(g) {
+  const p = g.walk,
+    r = room(g),
+    f = g.field
+  if (g.hiding || p.lift || p.stair || g.outcome) return []
+  const out = []
+  const add = (cmd, label = cmd[0].toUpperCase() + cmd.slice(1), to) => out.push({ cmd, label, to })
+  for (const cmd of fixtures(g)) {
+    if (
+      cmd.startsWith('go to ') ||
+      ['escape', 'take master key', 'read register', 'push cart'].includes(cmd)
+    )
+      continue
+    if (cmd === 'inspect safe') add(cmd, 'Open safe')
+    else if (cmd === 'check monitors') add(cmd, 'Security cameras')
+    else if (cmd === 'toggle breaker')
+      add(cmd, f.outages[r.floor] ? 'Restore floor lighting' : 'Cut floor lighting')
+    else if (cmd === 'set alarm' && f.alarm) continue
+    else add(cmd)
+  }
+  if (r.type !== 'outside' && !f.outages[r.floor])
+    add('room lights', r.lit ? 'Turn lights off' : 'Turn lights on')
+  const has = (item) => f.kit.includes(item)
+  for (const e of shape(g, g.at).exits) {
+    if (e.stair || distance(p, e) > 2.35) continue
+    const to = e.to,
+      d = e.d,
+      where = name(g, to)
+    if (f.blocked[edge(g.at, to)]) {
+      add('clear', 'Clear passage · ' + where, to)
+      continue
+    }
+    if (!d || d.state === 'open') {
+      if (has('pocket mirror')) add('mirror', 'Check with mirror · ' + where, to)
+      if (has('glass bottle')) add('throw bottle', 'Throw bottle · ' + where, to)
+      if (shape(g, g.at).objects.some((t) => t.o.label === 'trolley'))
+        add('push cart', 'Block with trolley · ' + where, to)
+    }
+    if (d && d.state !== 'locked' && has('door wedge') && distance(p, e) > 0.44)
+      add('wedge', 'Wedge door · ' + where, to)
+  }
+  return out
+}
+
+export function perform(g, cmd, to) {
+  const r = room(g),
+    p = g.walk
+  if (g.hiding || p.stair || p.lift || g.outcome) return
+  if (to && !actions(g).some((a) => a.cmd === cmd && a.to === to)) return
+  const effect = (_, volume, apply) => ({ volume, apply })
+  let result = interact(g, cmd + (to ? ' exit' : ''), effect, () => to, discover)
+  if (!result && cmd === 'room lights' && r.type !== 'outside' && !g.field.outages[r.floor]) {
+    r.lit = !r.lit
+    result = r.lit ? 'Lights on.' : 'Lights off.'
+  }
+  if (!result && cmd === 'ring bell' && g.at === 'lobby')
+    result = effect(1, 7, () => 'The bell rings through the empty lobby.')
+  if (!result && (cmd === 'call reception' || cmd === 'call 204') && fixtures(g).includes(cmd)) {
+    const id = cmd === 'call reception' ? 'lobby' : '204'
+    result = effect(4, 1, () => {
+      g.bell = { id, when: g.time + 3 }
+      return 'You dial ' + name(g, id) + ' and leave the receiver off the hook.'
+    })
+  }
+  if (!result) return
+  change(g)
+  if (typeof result === 'string') return result
+  noise(g, g.at, result.volume)
+  p.effect = 'key'
+  const cleared = to && g.field.blocked[edge(g.at, to)]
+  const message = result.apply()
+  if (cmd === 'push cart') cache.delete(r)
+  if (cmd === 'clear' && cleared?.kind === 'cart') cache.delete(room(g, cleared.from))
+  if (cmd === 'use vending machine') {
+    p.stamina = 1
+    p.tired = false
+  }
+  if (cmd === 'wedge') delete p.swing
+  return message
+}
+
 export function distract(g) {
   const t = focus(g)
   if (!t) return
@@ -448,6 +554,17 @@ export function use(g) {
   }
   if (t.kind === 'object') {
     const o = t.o
+    // Earlier walking saves replaced the unique key with a bottle, even if
+    // this workbench was already searched. Recover it once on reinspection.
+    if (
+      g.at === 'workshop' &&
+      t.index === 0 &&
+      !g.field.cabinet &&
+      !g.field.kit.includes('cabinet key')
+    ) {
+      o.bonus = 'cabinet key'
+      o.open = false
+    }
     p.pull = { id: g.at, index: t.index, time: p.clock }
     if (o.open && o.stash.length) {
       const taken = o.stash.splice(0)
@@ -468,7 +585,9 @@ export function use(g) {
       p.effect = 'drawer'
     }
   }
-  if (t.kind === 'lift') return 'lift'
+  if (t.kind === 'lift' || t.kind === 'security') return t.kind
+  if (t.kind === 'soda') return tell(g, perform(g, 'use vending machine'))
+  if (t.kind === 'clear') return tell(g, perform(g, 'clear', t.to))
   if (t.kind === 'gate') {
     const missing = Object.keys(items).filter((item) => !g.bag.includes(item))
     if (missing.length) note = 'Still missing — ' + list(missing) + '.'
@@ -627,12 +746,28 @@ function stalk(g, dt) {
     const dest = b.path[0],
       d = Math.hypot(dest.x - b.x, dest.y - b.y, dest.z - b.z)
     if (k.to) {
+      const key = edge(k.at, k.to),
+        block = g.field.blocked[key]
       const gate = door(g, k.at, k.to)
-      if (
-        gate &&
-        gate.state !== 'open' &&
+      const near =
+        (block || (gate && gate.state !== 'open')) &&
         distance(b, point(threshold(room(g, k.at), k.to))) < 1.28
-      ) {
+      if (block && near) {
+        if (block.until === undefined) {
+          block.until = p.clock + (block.kind === 'wedge' ? 18 : 12)
+          sound(
+            g,
+            block.from,
+            block.kind === 'wedge' ? 'Something scrapes beneath the door.' : 'A wheel squeaks.',
+            3,
+          )
+        }
+        if (p.clock < block.until) return
+        if (block.kind === 'cart') cache.delete(room(g, block.from))
+        delete g.field.blocked[key]
+        change(g)
+      }
+      if (gate && near && gate.state !== 'open') {
         gate.state = 'open'
         change(g)
         sound(g, k.at, 'A latch clicks.', 2)
@@ -677,13 +812,20 @@ export function advance(g, input, dt) {
   if (g.outcome) return
   const p = g.walk
   p.clock += dt
+  if (p.swing && p.clock - p.swing.time >= 0.44) {
+    const closing = door(g, p.swing.from, p.swing.id)?.state !== 'open'
+    delete p.swing
+    if (closing) change(g)
+  }
   p.second += dt
   p.noticeTime -= dt
   p.cool = Math.max(0, (p.cool || 0) - dt)
   p.grace = Math.max(0, p.grace - dt)
   while (p.second >= 1) {
     p.second--
+    const alarm = g.field.alarm
     const msg = tick(g)
+    if (alarm && !g.field.alarm) change(g)
     if (msg) {
       tell(g, msg)
       change(g)

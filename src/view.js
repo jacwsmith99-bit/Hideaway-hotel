@@ -1,9 +1,10 @@
-import { decorate, viewpoints } from './estate.js?v=7'
-import { heightAt, liftX, worldPoint } from './plan.js?v=7'
-import { travel, track, motion, viaLift } from './travel.js?v=7'
+import { neighborhood, sightlines, shaft } from './visibility.js?v=8'
+import { decorate, viewpoints } from './estate.js?v=8'
+import { heightAt, liftX, worldPoint, stairRun } from './plan.js?v=8'
+import { travel, track, motion, viaLift } from './travel.js?v=8'
 import * as T from '../vendor/three.module.min.js'
-import { texture } from './textures.js?v=7'
-import { edge, door, room, name } from './world.js?v=7'
+import { texture } from './textures.js?v=8'
+import { edge, door, room, name } from './world.js?v=8'
 
 const pi = Math.PI,
   brass = 0xc7924d,
@@ -39,8 +40,20 @@ export function createView(canvas) {
   // Rooms are children of one scene in building coordinates. Only the
   // neighbourhood of the camera path needs GPU resources on a given turn.
   const building = new T.Scene()
-  const lens = new T.PerspectiveCamera(63, 16 / 9, 0.035, 52)
+  const lens = new T.PerspectiveCamera(63, 16 / 9, 0.035, 78)
   const temporary = []
+  const cache = new Map()
+  const owners = new WeakMap()
+  function release(cell) {
+    cell.group.removeFromParent()
+    for (const m of cell.group.children) if (m.isInstancedMesh) m.dispose()
+  }
+  function flush() {
+    for (const cell of cache.values()) release(cell)
+    cache.clear()
+    actor = null
+    limbs = []
+  }
   let actor,
     liveFrame,
     liveGame,
@@ -267,18 +280,26 @@ export function createView(canvas) {
           plaque(frame, 0, 2.7, 0.21, 'Lift ' + g.lift.floor, 1.06)
           continue
         }
+        const swing = g.walk?.swing
+        const movingDoor =
+          swing?.from === id && swing.id === target && g.walk.clock - swing.time < 0.38
+        const owns = state && owners.get(door(g, id, target)) === id
         if (
-          ((state && state !== 'open') || (g.walk && active && state === 'open')) &&
-          !(g.walk && !active && target === g.at) &&
+          ((state && state !== 'open') || (g.walk && owns && state === 'open')) &&
+          !(
+            g.walk &&
+            swing?.from === target &&
+            swing.id === id &&
+            g.walk.clock - swing.time < 0.38
+          ) &&
           !(active && preview === target) &&
           !(g.view.peek === id && g.at === target)
         ) {
           const hinge = group(frame, -0.55)
           const leaf = group(hinge, 0.55)
-          if (g.walk && active) {
-            const swing = g.walk.swing
+          if (g.walk) {
             const angle = state === 'open' ? 1.54 : 0
-            if (swing?.id === target && swing.from === id && g.walk.clock - swing.time < 0.38) {
+            if (movingDoor) {
               movable(hinge, (t, base) => {
                 hinge.rotation.y =
                   base + (angle + (1.54 - 2 * angle) * Math.max(0, 1 - (t - swing.time) / 0.38))
@@ -293,7 +314,8 @@ export function createView(canvas) {
             }
           ball(leaf, 0.41, 1, 0.16, 0.062, 0.062, 0.068, brass)
           if (state === 'locked') box(leaf, 0.41, 0.88, 0.12, 0.045, 0.08, 0.015, brass)
-        } else if (!visible.has(target) && !stair && !outside) {
+        }
+        if (!visible.has(target) && !stair && !outside && (!state || state === 'open')) {
           box(frame, 0, 1.18, -0.1, half * 2, 2.4, 0.08, 0x0c0a08)
         }
         const number = /^\d/.test(target)
@@ -554,6 +576,25 @@ export function createView(canvas) {
       )
         furniture(o)
     })
+    if (id === 'basement') {
+      const unit = group(walls[1], -3, 0, 0.1)
+      box(unit, 0, 1.2, 0, 1.54, 1.96, 0.2, 0x38443e)
+      plaque(unit, 0, 1.88, 0.12, 'Security', 1.28)
+      box(unit, 0, 1.46, 0.13, 1.28, 0.39, 0.08, dark)
+      ball(
+        unit,
+        0.44,
+        1.46,
+        0.2,
+        0.08,
+        0.08,
+        0.06,
+        mat(g.field.power ? 0x87e88e : 0xf46b3a, '', 1, 1, true),
+      )
+      box(unit, -0.32, 1.46, 0.24, 0.48, 0.09, 0.14, brass)
+      box(unit, 0, 0.76, 0.13, 1.28, 0.82, 0.06, g.field.cabinet ? dark : 0x616960)
+      if (!g.field.cabinet) plaque(unit, 0, 0.76, 0.19, 'Supplies', 1.04)
+    }
     if (id === 'office') {
       const desk = walls[0]
       for (const x of [-0.61, 0.61]) {
@@ -889,8 +930,8 @@ export function createView(canvas) {
       camera.rotation.set(-0.08, yaw, 0, 'YXZ')
     }
     if (
-      (g.walk && active) ||
-      showKeeper ||
+      (g.walk && active && !actor) ||
+      (!g.walk && showKeeper) ||
       (!active && !title && g.view.peek === id && g.keeper.at === id && (g.light || r.lit))
     ) {
       if (!hiding) {
@@ -965,15 +1006,15 @@ export function createView(canvas) {
     const { p, slab } = structure()
     const rise = heightAt(f + 1) - heightAt(f)
     p.position.set(x, heightAt(f), -8)
-    const count = f === 1 ? 24 : 12,
-      run = count * 0.3
+    const run = stairRun(f),
+      count = Math.round(run / 0.3)
+    shaft(f, slab)
     const depth = run + 2.02
     const half = rise / 2
     for (const sign of [-1, 1]) {
-      slab(sign * 1.93, half, -depth / 2, 0.14, rise, depth, 0x70634b)
       for (let i = 0; i < count; i++) {
         const h = ((sign === -1 ? i + 1 : 2 * count - i) * rise) / (2 * count)
-        slab(sign * 0.92, h - 0.099, -0.15 - i * 0.3, 1.81, 0.198, 0.306, oak)
+        slab(sign * 0.92, h - 0.099, -0.15 - i * 0.3, 1.88, 0.198, 0.306, oak)
         slab(sign * 0.92, h + 0.006, -0.15 - i * 0.3, 1.23, 0.014, 0.301, 0x612421)
         slab(sign * 0.09, h + 0.45, -0.15 - i * 0.3, 0.035, 0.9, 0.035, brass)
       }
@@ -987,24 +1028,7 @@ export function createView(canvas) {
         brass,
       ).rotation.x = -sign * Math.atan2(half, run)
     }
-    slab(0, half, -depth, 4, rise, 0.14, 0x655641)
     slab(0, half - 0.08, -run - 1, 3.83, 0.16, 2, oak)
-    slab(0, half + 0.7, -0.09, 0.22, rise + 1.4, 0.16, dark)
-    slab(0, rise - 0.49, -0.01, 3.83, 0.98, 0.12, oak)
-    if (f === 1) {
-      slab(0, rise, -7.43, 4, 0.14, 3.64, 0x655641)
-      slab(0, 0, -7.43, 4, 0.14, 3.64, 0x655641)
-    }
-    if (f === 0) {
-      slab(0, 0, -2.8, 4, 0.16, 5.6, dark)
-      slab(0.92, 0.52, 0, 1.78, 1.04, 0.1, oak)
-    }
-    if (f === 5) {
-      slab(0, rise + 3.4, -2.8, 4, 0.15, 5.6, 0x70634b)
-      for (const s of [-1, 1]) slab(s * 1.93, rise + 1.65, -2.81, 0.14, 3.4, 5.62, 0x70634b)
-      slab(0, rise + 1.7, -5.65, 4, 3.4, 0.14, 0x655641)
-      slab(-0.92, rise + 0.52, 0, 1.78, 1.04, 0.1, oak)
-    }
     const bulb = new T.PointLight(0xffcb86, 9, 7, 1.7)
     bulb.position.set(0, half + 1.94, -run - 1)
     p.add(bulb)
@@ -1038,39 +1062,65 @@ export function createView(canvas) {
   // active lights independently of the number of connected doors.
   function batch() {
     const sources = []
-    building.updateMatrixWorld(true)
     for (const root of [...building.children]) {
-      const buckets = new Map()
-      root.traverse((o) => {
-        if (o.isPointLight) {
-          sources.push({
-            p: o.getWorldPosition(new T.Vector3()),
-            color: o.color,
-            intensity: o.intensity,
-            range: o.distance,
-          })
-        }
-        if (!o.isMesh) return
-        const key = o.material.id + ':' + o.geometry.id
-        if (!buckets.has(key)) buckets.set(key, [])
-        buckets.get(key).push(o)
-      })
-      building.remove(root)
-      for (const nodes of buckets.values()) {
-        const first = nodes[0]
-        if (nodes.length === 1) {
-          const m = new T.Mesh(first.geometry, first.material)
-          m.matrix.copy(first.matrixWorld)
-          m.matrixAutoUpdate = false
-          building.add(m)
-        } else {
-          const instances = new T.InstancedMesh(first.geometry, first.material, nodes.length)
-          nodes.forEach((node, i) => instances.setMatrixAt(i, node.matrixWorld))
-          temporary.push(instances)
-          building.add(instances)
-        }
+      const cell = pack(root)
+      sources.push(...cell.sources)
+      building.add(cell.group)
+      for (const m of cell.group.children) if (m.isInstancedMesh) temporary.push(m)
+    }
+    return lightRig(sources)
+  }
+  // Different wood, plaster and brass colours share a draw call. Keep
+  // textured surfaces and emissive details in their own material buckets.
+  const plain = new T.MeshLambertMaterial()
+  const tinted = (m) => m.isMeshLambertMaterial && !m.map
+  function pack(root, parts = []) {
+    const group = new T.Group(),
+      sources = []
+    root.updateMatrixWorld(true)
+    root.removeFromParent()
+
+    const buckets = new Map()
+    root.traverse((o) => {
+      if (o.isPointLight) {
+        sources.push({
+          p: o.getWorldPosition(new T.Vector3()),
+          color: o.color,
+          intensity: o.intensity,
+          range: o.distance,
+        })
+      }
+      if (!o.isMesh) return
+      const key = (tinted(o.material) ? 'plain' : o.material.id) + ':' + o.geometry.id
+      if (!buckets.has(key)) buckets.set(key, [])
+      buckets.get(key).push(o)
+    })
+
+    for (const nodes of buckets.values()) {
+      const first = nodes[0]
+      if (nodes.length === 1) {
+        const m = new T.Mesh(first.geometry, first.material)
+        m.matrix.copy(first.matrixWorld)
+        m.matrixAutoUpdate = false
+        group.add(m)
+      } else {
+        const tint = tinted(first.material)
+        const instances = new T.InstancedMesh(
+          first.geometry,
+          tint ? plain : first.material,
+          nodes.length,
+        )
+        nodes.forEach((node, i) => {
+          instances.setMatrixAt(i, node.matrixWorld)
+          if (tint) instances.setColorAt(i, node.material.color)
+        })
+        group.add(instances)
       }
     }
+    for (const part of parts) group.add(part.node)
+    return { group, sources, parts }
+  }
+  function lightRig(sources) {
     const slots = Array.from({ length: 5 }, () => {
       const l = new T.PointLight(0xffffff, 0, 10, 1.7)
       building.add(l)
@@ -1092,6 +1142,148 @@ export function createView(canvas) {
       })
     }
   }
+  const ambientLevel = (r) =>
+    r.lit ? (r.type === 'outside' ? 0.85 : r.layout.height ? 0.76 : 0.49) : 0.03
+  const mist = (r) => (r.layout.height ? 0.03 : 0.038)
+
+  function detach() {
+    for (const part of dynamics) {
+      const m = part.node
+      m.updateWorldMatrix(true, true)
+      m.matrixWorld.decompose(m.position, m.quaternion, m.scale)
+      m.removeFromParent()
+      part.base = new T.Euler().setFromQuaternion(m.quaternion, 'YXZ').y
+      m.rotation.set(0, part.base, 0)
+      part.origin = m.position.clone()
+      part.axis = new T.Vector3(0, 0, 1).applyQuaternion(m.quaternion)
+    }
+  }
+  // Keep static batches across room crossings. A changed drawer invalidates its
+  // room only. Moving pieces are stored alongside their packed room.
+  function stream(g, area, starts) {
+    const { rooms, openings } = area,
+      p = g.walk
+    const cells = new Map(),
+      sources = []
+    const swing = p.swing
+    if (swing) owners.set(door(g, swing.from, swing.id), swing.from)
+    const plane = new T.Frustum(),
+      projection = new T.Matrix4(),
+      bounds = new T.Box3()
+    const intersects = (e) => {
+      const w = e.nz ? e.half : 0.21,
+        d = e.nx ? e.half : 0.21
+      bounds.min.set(e.x - w, e.y - 0.1, e.z - d)
+      bounds.max.set(e.x + w, e.y + 2.55, e.z + d)
+      return plane.intersectsBox(bounds)
+    }
+    function load(key, stamp, create) {
+      if (cells.has(key)) return cells.get(key)
+      let cell = cache.get(key)
+      cache.delete(key)
+      if (!cell || cell.stamp !== stamp) {
+        if (cell) release(cell)
+        dynamics = []
+        create()
+        detach()
+        cell = pack(building.children.at(-1), dynamics)
+        cell.stamp = stamp
+      }
+      cache.set(key, cell)
+      cells.set(key, cell)
+      cell.group.visible = false
+      building.add(cell.group)
+      sources.push(...cell.sources)
+      return cell
+    }
+    function get(x) {
+      if (cells.has(x)) return cells.get(x)
+      const a = room(g, x),
+        ride = !!p.lift && starts.has(x)
+      const stamp = JSON.stringify([
+        a.lit,
+        a.incident,
+        a.loose,
+        a.links.map((to) => g.field.blocked[edge(x, to)]),
+        a.objects.map((o) => [o.open, o.stash]),
+        a.links.map((to) => {
+          const d = door(g, x, to)
+          if (d?.state === 'open' && !owners.has(d)) owners.set(d, x)
+          return d
+            ? [
+                d.state,
+                rooms.has(to),
+                owners.get(d),
+                swing?.from === to && swing.id === x && p.clock - swing.time < 0.38,
+              ]
+            : rooms.has(to)
+        }),
+        ride,
+        a.layout.lift !== undefined && g.lift.floor,
+        x === 'gate' && g.gate,
+        x === 'office' && [g.field.power, g.field.safe],
+        x === 'basement' && [g.field.power, g.field.cabinet],
+        g.field.alarm?.id === x,
+        p.pull?.id === x && p.pull.time,
+        swing?.from === x && swing.time,
+        a.type === 'outside' && x === [...rooms].find((t) => room(g, t).type === 'outside'),
+      ])
+      return load(x, stamp, () => build(g, x, x === g.at, rooms, ride))
+    }
+    // Prime the immediate neighbourhood, even behind the camera. More distant
+    // rooms are packed on first sight and retained for turns and backtracking.
+    for (const x of starts) {
+      get(x)
+      for (const e of openings.get(x)) if (rooms.has(e.to)) get(e.to)
+    }
+    const lights = lightRig(sources)
+    function update() {
+      lens.updateMatrixWorld()
+      plane.setFromProjectionMatrix(
+        projection.multiplyMatrices(lens.projectionMatrix, lens.matrixWorldInverse),
+      )
+      const roots = new Set(starts)
+      if (p.stair) {
+        roots.add(p.stair.bottom)
+        roots.add(p.stair.top)
+      }
+      const seen = sightlines(g, area, roots, lens.position, intersects)
+      for (const cell of cells.values()) cell.group.visible = false
+      const shafts = new Set()
+      for (const x of seen) {
+        const a = room(g, x),
+          cell = get(x)
+        cell.group.visible = true
+        for (const m of cell.parts) m.update(p.clock, m.base, m.origin, m.axis)
+        if (!a.layout.stair) continue
+        if (!p.stair && !openings.get(x).some((e) => e.stair && intersects(e))) continue
+        const sx = a.layout.stair
+        if (shafts.has(sx)) continue
+        shafts.add(sx)
+        for (let f = 0; f < 6; f++) {
+          load(sx + ':' + f, 'shaft', () => tower(sx, f)).group.visible = true
+        }
+      }
+      // Looking down a shaft must never reveal the void behind a culled landing.
+      for (const sx of shafts) {
+        const floors = new Set()
+        for (const id of seen) if (room(g, id).layout.stair === sx) floors.add(room(g, id).floor)
+        for (let i = 0; i <= 6; i++)
+          if (!floors.has(i))
+            load('back:' + sx + ':' + i, 'cap', () =>
+              structure().slab(sx, heightAt(i) + 1.2, -7.85, 3.6, 2.45, 0.08, dark),
+            ).group.visible = true
+      }
+      for (const oldest of cache.keys()) {
+        if (cache.size <= 40) break
+        if (cells.has(oldest)) continue
+        release(cache.get(oldest))
+        cache.delete(oldest)
+      }
+      return seen
+    }
+    return { update, lights }
+  }
   let last = null,
     request = 0
 
@@ -1099,11 +1291,10 @@ export function createView(canvas) {
   function draw(g, title = false, animated = true, done = () => {}) {
     cancelAnimationFrame(request)
     const live = !!g.walk && !title
+    if (liveGame?.rooms !== g.rooms || !live) flush()
     liveGame = live ? g : null
     revision = g.walk?.revision
     viewport(live)
-    actor = null
-    limbs = []
     dynamics = []
     const id = title ? 'lobby' : g.at,
       r = room(g, id),
@@ -1124,49 +1315,43 @@ export function createView(canvas) {
           : g.hiding
             ? 'slit'
             : ''
-    const visible = new Set([id])
-    if (moving) visible.add(prev.id)
-    if (preview) visible.add(preview)
-    if (live && riding) visible.add(g.walk.lift.to)
-    for (const source of [...visible]) {
-      for (const next of room(g, source).links) {
-        const d = door(g, source, next)
-        if (
-          !d ||
-          d.state === 'open' ||
-          (live && g.walk.swing?.from === source && g.walk.swing.id === next)
-        )
-          visible.add(next)
-      }
-    }
-    const key = JSON.stringify([
-      g.seed,
-      title,
-      id,
-      v,
-      g.hiding,
-      g.gate,
-      g.light,
-      g.threat,
-      g.outcome,
-      g.lift.floor,
-      g.field?.blocked,
-      g.field?.power,
-      g.field?.safe,
-      g.field?.alarm?.id,
-      [...visible].map((x) => {
-        const a = room(g, x)
-        return [
-          x,
-          a.lit,
-          a.incident,
-          a.loose,
-          a.objects.map((o) => [o.open, o.open && o.stash]),
-          a.links.map((j) => door(g, x, j)?.state),
-          x === g.keeper.at,
-        ]
-      }),
-    ])
+    const starts = new Set([id])
+    if (moving) starts.add(prev.id)
+    if (preview) starts.add(preview)
+    if (live && riding) starts.add(g.walk.lift.to)
+    const area = neighborhood(g, starts, title ? 1 : 5)
+    const visible = area.rooms
+    const key = live
+      ? ''
+      : JSON.stringify([
+          g.seed,
+          title,
+          id,
+          v,
+          g.hiding,
+          g.gate,
+          g.light,
+          g.threat,
+          g.outcome,
+          g.lift.floor,
+          g.field?.blocked,
+          g.field?.power,
+          g.field?.cabinet,
+          g.field?.safe,
+          g.field?.alarm?.id,
+          [...visible].map((x) => {
+            const a = room(g, x)
+            return [
+              x,
+              a.lit,
+              a.incident,
+              a.loose,
+              a.objects.map((o) => [o.open, o.open && o.stash]),
+              a.links.map((j) => door(g, x, j)?.state),
+              x === g.keeper.at,
+            ]
+          }),
+        ])
     if (key === lastKey && !moving && animated) {
       done()
       return
@@ -1175,7 +1360,8 @@ export function createView(canvas) {
     building.clear()
     for (const obj of temporary) obj.dispose()
     temporary.length = 0
-    if (mats.size > 350 || textures.size > 150) {
+    if (mats.size > 540 || textures.size > 300) {
+      flush()
       for (const m of mats.values()) m.dispose()
       for (const tex of [...clones, ...textures.values()]) tex.dispose()
       mats.clear()
@@ -1188,44 +1374,35 @@ export function createView(canvas) {
       outside ? 0x12232b : 0x0e1010,
       r.layout.height || g.rooms[prev?.id]?.layout.height ? 0.03 : 0.053,
     )
-    const target = build(g, id, true, visible, riding, title)
-    const towers = new Set()
-    for (const x of visible) {
-      if (x !== id) build(g, x, false, visible, riding && x === (live ? g.walk.lift.to : prev.id))
-      const a = room(g, x)
-      if (
-        a.layout.stair &&
-        (x === id || x === prev?.id || x === preview || (live && a.layout.stair === r.layout.stair))
-      )
-        for (const f of [a.floor - 1, a.floor]) {
-          const tag = a.layout.stair + ':' + f
-          if (f >= 0 && f < 6 && !towers.has(tag)) {
-            tower(a.layout.stair, f)
-            towers.add(tag)
+    let target, lights, display
+    if (live) {
+      display = stream(g, area, starts)
+      lights = display.lights
+    } else {
+      target = build(g, id, true, visible, riding, title)
+      const towers = new Set()
+      for (const x of visible) {
+        if (x !== id) build(g, x, false, visible, riding && x === prev.id)
+        const a = room(g, x)
+        if (a.layout.stair)
+          for (const f of [a.floor - 1, a.floor, a.floor + 1]) {
+            const tag = a.layout.stair + ':' + f
+            if (f >= 0 && f < 6 && !towers.has(tag)) {
+              tower(a.layout.stair, f)
+              towers.add(tag)
+            }
           }
-        }
+      }
+      lights = batch()
     }
-    for (const part of dynamics) {
-      const m = part.node
-      m.updateWorldMatrix(true, true)
-      m.matrixWorld.decompose(m.position, m.quaternion, m.scale)
-      m.removeFromParent()
-      part.base = new T.Euler().setFromQuaternion(m.quaternion, 'YXZ').y
-      m.rotation.set(0, part.base, 0)
-      part.origin = m.position.clone()
-      part.axis = new T.Vector3(0, 0, 1).applyQuaternion(m.quaternion)
-    }
-    const lights = batch()
-    for (const part of dynamics) building.add(part.node)
     if (actor) building.add(actor)
     const ride = riding ? lift() : null
-    building.add(
-      new T.HemisphereLight(
-        outside ? 0xaccfe4 : 0xd5d9ed,
-        0x977763,
-        r.lit ? (outside ? 0.85 : r.layout.height ? 0.76 : 0.49) : 0.03,
-      ),
+    const ambient = new T.HemisphereLight(
+      outside ? 0xaccfe4 : 0xd5d9ed,
+      0x977763,
+      r.lit ? (outside ? 0.85 : r.layout.height ? 0.76 : 0.49) : 0.03,
     )
+    building.add(ambient)
     const spot = new T.SpotLight(0xfff2d6, g.light ? 22 : 0, 15, 0.48, 0.67, 1.5)
     building.add(spot, spot.target)
     if (live) {
@@ -1264,7 +1441,7 @@ export function createView(canvas) {
             arm.rotation.x = -leg.rotation.x * 0.72
           }
         }
-        for (const m of dynamics) m.update(p.clock, m.base, m.origin, m.axis)
+
         if (ride) {
           const t = p.lift.elapsed / p.lift.duration
           ride(p.y, Math.min(1, Math.max(0, Math.min(t - 0.21, 0.79 - t) * 14)))
@@ -1274,6 +1451,22 @@ export function createView(canvas) {
         const h = hide === 'bed' ? 0.19 : hide ? 0.94 : p.eye + p.bob
         lens.position.set(p.cover?.x ?? p.x, p.y + h, p.cover?.z ?? p.z)
         lens.rotation.set(p.pitch, p.yaw, 0, 'YXZ')
+        const drawn = display.update()
+        actor.visible = drawn.has(g.keeper.at) || drawn.has(g.keeper.to)
+        // Interpolate exposure across a doorway rather than changing it at the seam.
+        let weight = 1,
+          total = ambientLevel(r),
+          fog = mist(r)
+        for (const e of area.openings.get(id)) {
+          if (e.stair) continue
+          const a = room(g, e.to)
+          const w = Math.max(0, 1 - Math.hypot(p.x - e.x, p.z - e.z) / 3)
+          weight += w
+          total += ambientLevel(a) * w
+          fog += mist(a) * w
+        }
+        ambient.intensity = total / weight
+        building.fog.density = fog / weight
         lights()
         spot.intensity = g.light ? 24 : 0
         spot.position.copy(lens.position)

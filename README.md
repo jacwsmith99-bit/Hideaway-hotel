@@ -20,6 +20,7 @@ Press **Start** to begin behind reception. Look toward the register and interact
 | --- | --- | --- |
 | Move and look | Left stick and drag the view | WASD and mouse, or arrow keys to turn |
 | Interact | Hand button | E or click with mouse captured |
+| Room controls and tools | Actions below the book | R |
 | Sprint | Hold running figure | Hold Shift |
 | Crouch | Tap crouching figure | C |
 | Notebook | Book at top right | N or Tab |
@@ -28,9 +29,11 @@ Press **Start** to begin behind reception. Look toward the register and interact
 
 Open a container, then interact again to collect a visible item. Face a bed, an open empty wardrobe or the stage curtains to hide. Interact again to emerge. Sprinting carries farther than walking. To set a distraction, open the notebook while facing a bedside drawer, the reception desk or an open door with a bottle in your pocket. You can take two wounds. A third ends your run.
 
+Face the office safe and monitors and use the hand, or open **Actions**. The appointment book gives the four-digit code. Restore security power in the basement to check stills from the stair cameras. The workshop bench holds the key to the supply cabinet. Check **Actions** near an exit to use a mirror, wedge or trolley.
+
 The grand staircase reaches the mezzanine. For guest rooms, use the West or East stairs, turn at the landing and walk up the second flight. The lift also serves the basement and guest floors. With all six items, use the side gate beyond the courtyard.
 
-The groundskeeper moves while you stand still. The notebook, lift selection and pause screen stop the clock. Progress saves locally every five seconds during play, on interactions, and when pausing or leaving the page. Death and escape clear the current slot. Real-time and command modes have separate saves. Choose the matching mode in Settings before continuing a previous run.
+The groundskeeper moves while you stand still. The notebook, room controls, lift selection and pause screen stop the clock. Progress saves locally every five seconds during play, on interactions, and when pausing or leaving the page. Death and escape clear the current slot. Real-time and command modes have separate saves. Choose the matching mode in Settings before continuing a previous run.
 
 ## Command play
 
@@ -77,6 +80,7 @@ Run `node --test` with Node.js 20 or newer. No dependency install is required.
 - `src/keeper.js` handles sound, sight, memory, movement and encounters.
 - `src/game.js` interprets commands, resolves actions and records camera intent. Use `start(seed)` and `command(game, text)` without a browser.
 - `src/estate.js` furnishes the public rooms and defines their walkable viewpoints.
+- `src/visibility.js` defines stair enclosures and follows open doorways up to five connections ahead. During play the renderer reuses nearby room batches and culls views through misaligned openings.
 - `src/view.js` builds nearby sections of the hotel, batches repeated geometry and renders to the screen aspect ratio during live play or 480 × 270 in command mode. `src/textures.js` paints surfaces from a separate deterministic stream. Rendering never consumes simulation randomness.
 - `src/main.js` connects the transcript, preferences, renderer and local save slot.
 - `vendor/three.module.min.js` is the unmodified module build from Three.js 0.160.1, distributed under the MIT license in [THREE-LICENSE.txt](vendor/THREE-LICENSE.txt).

@@ -9,10 +9,10 @@ import {
   knownPath,
   searched,
   details,
-} from './guide.js?v=7'
-import { viewpoints, facing } from './estate.js?v=7'
-import { crossingTime, edge, generate, door, room, name, items, list, route } from './world.js?v=7'
-import { tick, audible, noise, encounter, breakAway } from './keeper.js?v=7'
+} from './guide.js?v=8'
+import { viewpoints, facing } from './estate.js?v=8'
+import { crossingTime, edge, generate, door, room, name, items, list, route } from './world.js?v=8'
+import { tick, audible, noise, encounter, breakAway } from './keeper.js?v=8'
 
 const help = `Read the register, take the master key and find the night manager’s bedside drawer in Room 204. Type “notebook” for leads, “track fuse” to follow one or “walk to lobby” to retrace familiar paths. Actions lists usable objects. Try “wedge door”, “set alarm”, “mirror west” or “throw bottle toward west”.
 

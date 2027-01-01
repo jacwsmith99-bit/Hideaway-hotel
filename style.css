@@ -818,3 +818,37 @@ dialog button {
     max-width: 52%;
   }
 }
+
+#roomActions {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 57px);
+  right: max(14px, env(safe-area-inset-right));
+  min-width: 72px;
+  min-height: 38px;
+  font: 13px var(--mono);
+  text-transform: none;
+  color: #e1c793;
+  border: 1px solid #decca448;
+  background: #100f0d70;
+  border-radius: 6px;
+}
+#content p {
+  white-space: pre-line;
+}
+#content canvas {
+  width: 100%;
+  max-height: 35dvh;
+  object-fit: contain;
+  filter: grayscale(1) contrast(1.2);
+  background: black;
+}
+#content select {
+  width: 100%;
+}
+#content form {
+  grid-template-columns: auto 1fr;
+}
+#content input {
+  font: 20px var(--mono);
+  letter-spacing: .4em;
+}

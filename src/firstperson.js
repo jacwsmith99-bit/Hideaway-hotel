@@ -1,6 +1,17 @@
-import { advance, callLift, direction, distract, focus, tell, use, waypoint } from './walk.js?v=7'
-import { details, goal } from './guide.js?v=7'
-import { items, name, room, route } from './world.js?v=7'
+import {
+  actions,
+  perform,
+  advance,
+  callLift,
+  direction,
+  distract,
+  focus,
+  tell,
+  use,
+  waypoint,
+} from './walk.js?v=8'
+import { cameras, details, goal } from './guide.js?v=8'
+import { items, name, room, route } from './world.js?v=8'
 
 const $ = (id) => document.getElementById(id)
 const limit = (n, low, high) => Math.max(low, Math.min(high, n))
@@ -111,6 +122,7 @@ export function firstPerson({ save, exit, paint }) {
     el.textContent = text
     if (fn) el.onclick = fn
     book.append(el)
+    return el
   }
   const note = (text) => add('p', text)
   const button = (text, fn) => add('button', text, fn)
@@ -135,6 +147,11 @@ export function firstPerson({ save, exit, paint }) {
     )
     note(
       'Open furniture, then interact again to take items. Hide at a bed or inside an empty open wardrobe. You can survive two wounds.',
+    )
+    note(
+      coarse
+        ? 'Tap Actions beneath the notebook for room controls and tools near exits.'
+        : 'Press R for room controls and tools near exits.',
     )
     button('Open notebook', journal)
     button('Direction hints · ' + (g.walk.heading ? 'On' : 'Off'), () => {
@@ -216,10 +233,97 @@ export function firstPerson({ save, exit, paint }) {
     if (g.notes.length) add('h3', 'Records')
     for (const text of [...g.notes].reverse()) note(text)
   }
+  // One still per channel change using the existing renderer. The game stays
+  // paused, and the feed has its own camera pose and no player flashlight.
+  function monitors(status) {
+    open('Security cameras')
+    if (g.field.power && room(g).lit) {
+      const channel = add('select', '')
+      channel.setAttribute('aria-label', 'Stairwell camera')
+      for (const id of cameras) channel.add(new Option(name(g, id), id))
+      const still = add('canvas', '')
+      const source = $('scene')
+      channel.onchange = () => {
+        const at = channel.value,
+          r = room(g, at),
+          L = r.layout
+        still.hidden = !r.lit
+        if (!r.lit) return
+        const walk = {
+          ...g.walk,
+          x: L.x,
+          y: L.y,
+          z: L.z + L.D / 2 - 0.7,
+          eye: 2.23,
+          bob: 0,
+          pitch: -0.17,
+          yaw: 0,
+          swing: null,
+          pull: null,
+        }
+        try {
+          paint({ ...g, at, walk, light: false })
+          still.width = source.width
+          still.height = source.height
+          still.getContext('2d').drawImage(source, 0, 0)
+        } finally {
+          paint(g)
+        }
+      }
+      channel.onchange()
+    }
+    note(status)
+    button('Office controls', () => controls())
+  }
+  function safe() {
+    open('Office safe')
+    note('Four digits · Use the new extension.')
+    const form = add('form', ''),
+      input = document.createElement('input')
+    input.inputMode = 'numeric'
+    input.placeholder = '0000'
+    input.autocomplete = 'off'
+    input.maxLength = 4
+    input.required = true
+    input.pattern = '[0-9]{4}'
+    input.setAttribute('aria-label', 'Safe combination')
+    const submit = document.createElement('button')
+    submit.textContent = 'Unlock'
+    form.append(input, submit)
+    const result = note('')
+    result.setAttribute('role', 'status')
+    form.onsubmit = (e) => {
+      e.preventDefault()
+      const msg = perform(g, 'open safe ' + input.value)
+      if (g.field.safe) controls(msg)
+      else {
+        result.textContent = msg
+        input.select()
+        save(g)
+      }
+    }
+    button('Office controls', () => controls())
+  }
+  function controls(message) {
+    const options = actions(g)
+    if (!options.length && !message) return
+    open(room(g).name)
+    if (message) note(message)
+    for (const { cmd, label, to } of options) {
+      button(label, () => {
+        if (cmd === 'inspect safe' && (room(g).lit || g.light)) return safe()
+        const result = perform(g, cmd, to)
+        if (cmd === 'check monitors') monitors(result)
+        else controls(result)
+      })
+    }
+  }
   function act() {
     if (!active()) return
     fx.enable()
-    if (use(g) === 'lift') {
+    const action = use(g)
+    if (action === 'security') controls()
+    if (action === 'lift') {
       open('Service lift')
       for (const to of g.lift.stops)
         if (to !== g.at)
@@ -248,6 +352,9 @@ export function firstPerson({ save, exit, paint }) {
   }
   function crouch() {
     if (active()) g.walk.crouch = !g.walk.crouch
+  }
+  $('roomActions').onclick = () => {
+    if (active()) controls()
   }
   $('pause').onclick = help
   $('journal').onclick = journal
@@ -320,6 +427,9 @@ export function firstPerson({ save, exit, paint }) {
       case 'KeyF':
         light()
         break
+      case 'KeyR':
+        controls()
+        break
       case 'KeyN':
       case 'Tab':
         e.preventDefault()
@@ -355,6 +465,8 @@ export function firstPerson({ save, exit, paint }) {
       )
       label('count', g.bag.length + '/6')
     }
+    $('roomActions').hidden =
+      !!(p.lift || p.stair || g.hiding) || (room(g).type === 'outside' && !actions(g).length)
     $('compass').hidden = !p.heading || !!p.lift || !!g.hiding
     const angle = direction(g, marker)
     $('compass').firstElementChild.style.transform = 'rotate(' + -angle + 'rad)'

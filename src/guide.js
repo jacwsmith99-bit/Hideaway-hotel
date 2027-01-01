@@ -1,6 +1,6 @@
-import { viewpoints } from './estate.js?v=7'
-import { room, name, items, door, route, list, random, edge } from './world.js?v=7'
-import { noise, sound } from './keeper.js?v=7'
+import { viewpoints } from './estate.js?v=8'
+import { room, name, items, door, route, list, random, edge } from './world.js?v=8'
+import { noise, sound } from './keeper.js?v=8'
 
 const needs = Object.keys(items)
 const jobs = ['porter', 'electrician', 'cashier', 'mechanic', 'watchman', 'locksmith']
@@ -14,6 +14,7 @@ const gear = [
   'pocket mirror',
   'hotel directory',
 ]
+export const cameras = ['west', 'east', 'w2', 'e2', 'w3', 'e3', 'w4', 'e4', 'w5', 'e5']
 const investigate = ['answer phone', 'tune tv', 'check bathroom', 'read slip']
 const floorName = (f) => (f === 0 ? 'Basement' : f === 6 ? 'Attic' : 'Floor ' + f)
 export function location(g) {
@@ -392,7 +393,8 @@ export function interact(g, c, act, destination, discover) {
             .filter((x) => x.floor === r.floor && x.layout?.stair)
             .map((x) => x.name + ' · ' + list(x.links.map((i) => name(g, i))))
             .join('\n') +
-          '\nGuest floors connect through the reading lounge and service passage. The lift runs from East stairs. Try “route to 204”.',
+          '\nGuest floors connect through the reading lounge and service passage. The lift runs from East stairs.' +
+          (g.walk ? '' : ' Try “route to 204”.'),
       ),
     )
   }
@@ -488,8 +490,7 @@ export function interact(g, c, act, destination, discover) {
         0,
         () =>
           f.power && r.lit
-            ? 'A brief feed from the stairwells.\n' +
-              sight(['west', 'east', 'w2', 'e2', 'w3', 'e3', 'w4', 'e4', 'w5', 'e5'])
+            ? 'A brief feed from the stairwells.\n' + sight(cameras)
             : 'The screens are black. Restore security power in the basement and turn on the office lights.',
         { stopIf: () => true },
       )
@@ -579,13 +580,18 @@ export function interact(g, c, act, destination, discover) {
       return 'No free cart here.'
     return act(4, 3, () => {
       f.blocked[k] = { kind: 'cart', from: id }
-      return 'The trolley blocks ' + name(g, to) + '. Use “clear ' + name(g, to) + '” to pass.'
+      return (
+        'The trolley blocks ' +
+        name(g, to) +
+        (g.walk ? '. Interact there to clear it.' : '. Use “clear ' + name(g, to) + '” to pass.')
+      )
     })
   }
   if (!d) return 'There’s no door there.'
   return use('door wedge', 3, () => {
     d.state = 'closed'
     f.blocked[k] = { kind: 'wedge', from: id }
+    if (g.walk) return 'You jam the door. Interact with it again to recover the wedge.'
     return 'You jam the door. It will slow him down. Use “clear ' + name(g, to) + '” to leave.'
   })
 }
