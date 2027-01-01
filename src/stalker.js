@@ -1,7 +1,7 @@
 // Decisions for continuous play. Only perception samples the player. Travel
 // uses room IDs from evidence and fixed copies of the last observed pose.
-import { room, edge, route, pick } from './world.js?v=10'
-import { sound, evidence } from './keeper.js?v=10'
+import { room, edge, route, pick } from './world.js?v=11'
+import { sound, evidence } from './keeper.js?v=11'
 import {
   shape,
   spawn,
@@ -15,12 +15,15 @@ import {
   pathLength,
   length,
   distance,
-} from './navigation.js?v=10'
-import { sees, visibleFrom, observePlayer, line, looks, facing } from './perception.js?v=10'
+} from './navigation.js?v=11'
+import { sees, visibleFrom, observePlayer, line, looks, facing } from './perception.js?v=11'
 export { sees }
 
 const pace = { routine: 1.55, stalk: 3.25, shadow: 1.92, wait: 2.35, evade: 6.35, commit: 5.45 }
-const blocked = (g, id, e) => g.field.blocked[edge(id, e.to)]
+const forbidden = (g, e) =>
+  g.sections &&
+  (room(g, e.to).safe || e.d?.state === 'locked' || (e.d?.rear && room(g, e.to).type === 'service'))
+const blocked = (g, id, e) => forbidden(g, e) || g.field.blocked[edge(id, e.to)]
 const bearing = (b, t) => {
   if (t) b.yaw = facing(b, t)
 }
@@ -50,7 +53,7 @@ export function cornered(g, p) {
     b = k.body,
     L = room(g, p.id).layout
   if (distance(b, p) > 7.5 || Math.abs(b.y - p.y) > 0.55 || p.y > L.y + 0.2) return false
-  const ways = shape(g, p.id).exits.filter((e) => !blocked(g, p.id, e))
+  const ways = shape(g, p.id).exits.filter((e) => !e.d?.staff && !blocked(g, p.id, e))
   if (
     ways.length &&
     ways.every(
@@ -236,13 +239,15 @@ function likelyExit(g, options) {
 function followLead(g) {
   const k = g.keeper,
     b = k.body,
-    exits = shape(g, k.at).exits
+    exits = shape(g, k.at).exits.filter((e) => !forbidden(g, e))
+  if (!exits.length) return
+  if (g.sections && k.lead && room(g, k.lead.id).safe) k.lead = null
   if (k.lead && g.time - k.lead.time > k.patience + 15) k.lead = null
   const lead = k.lead
   b.pursuit = lead?.id
   if (lead) {
     const near = exitTo(g, k.at, lead.id)
-    if (near) {
+    if (near && !forbidden(g, near)) {
       if (b.post !== lead.id) {
         b.post = lead.id
         b.waitUntil = g.time + (room(g, lead.id).links.length === 1 ? 18 : 6)
@@ -274,6 +279,14 @@ function followLead(g) {
   }
   b.post = null
   const options = exits.filter((e) => e.to !== k.last && !/^\d/.test(e.to) && !blocked(g, k.at, e))
+  // Stay on the occupied wings. A released lock provides a real audible
+  // lead, and the staff passage crosses even a sealed sanctuary.
+  if (g.sections && room(g, k.at).section !== g.depth) {
+    const dest = g.sections[g.depth].first
+    const first = route(g, k.at, dest).first
+    const forward = exits.find((e) => e.to === first)
+    if (forward && assign(k, 'stalk', across(g, k.at, b, forward), forward.to)) return
+  }
   const e = pick(g, options.length ? options : exits)
   assign(k, 'routine', across(g, k.at, b, e), e.to)
 }
@@ -297,7 +310,9 @@ function decide(g) {
     if (last?.id === p.id && distance(last, p) > 0.08) b.memory.yaw = facing(last, p)
     evidence(g, p.id, 'sight')
     const spotted = visibleFrom(g, p, k.at, b)
-    const trapped = cornered(g, p)
+    const trapped =
+      cornered(g, p) &&
+      (!g.sections || distance(b, p) <= Math.min(7.5, 4 + g.difficulty + g.depth * 0.05))
     if (g.walk.grace <= 0 && trapped) {
       if (k.mode !== 'commit' || !b.path.length || b.rethink <= 0) {
         const e = exitTo(g, k.at, p.id)
@@ -367,6 +382,10 @@ function latch(g, e) {
   const k = g.keeper,
     key = edge(k.at, e.to),
     block = g.field.blocked[key]
+  if (forbidden(g, e)) {
+    assign(k, 'wait', [])
+    return false
+  }
   if (block) {
     if (block.until === undefined) {
       block.until = g.walk.clock + (block.kind === 'wedge' ? 18 : 12)
@@ -418,6 +437,11 @@ function follow(g, dt) {
       b.shaft = { bottom: up ? k.at : k.to, top: up ? k.to : k.at }
     }
     if (node.arrive || (!b.path.length && k.to)) {
+      const crossed = exitTo(g, k.at, k.to)
+      if (crossed?.d?.staff) {
+        crossed.d.state = 'closed'
+        g.walk.revision++
+      }
       k.last = k.at
       k.at = k.to
       k.to = null
@@ -454,6 +478,7 @@ function strike(g) {
   const k = g.keeper,
     p = g.walk,
     b = k.body
+  if (g.sections) g.sections[g.depth].hits++
   g.injury++
   g.encounters++
   p.grace = 4.5
@@ -469,6 +494,10 @@ function strike(g) {
 }
 
 export function hunt(g, dt, dx = 0, dz = 0) {
+  if (g.keeper.transit > 0) {
+    g.keeper.transit = Math.max(0, g.keeper.transit - dt * 3.25)
+    return
+  }
   restoreKeeper(g)
   const k = g.keeper,
     b = k.body,

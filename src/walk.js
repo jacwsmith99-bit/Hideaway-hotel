@@ -1,15 +1,18 @@
 // Continuous simulation. Positions are in building metres at foot level.
 // All persistent state is JSON. Derived geometry lives outside the save.
-import { nextLock, release, trySeal } from './entrance.js?v=10'
-import { start, discover } from './game.js?v=10'
-import { room, name, door, route, list, edge } from './world.js?v=10'
-import { stairX, stairRun, liftX } from './plan.js?v=10'
-import { local, shape, spawn, distance, invalidate } from './navigation.js?v=10'
-import { hunt } from './stalker.js?v=10'
-export { sees } from './stalker.js?v=10'
-export { shape } from './navigation.js?v=10'
-import { goal, observe, fixtures, interact } from './guide.js?v=10'
-import { noise, tick, audible } from './keeper.js?v=10'
+import { nextLock, release, trySeal } from './entrance.js?v=11'
+import { start, discover } from './game.js?v=11'
+import { room, name, door, route, list, edge } from './world.js?v=11'
+import { stairX, stairRun, liftX } from './plan.js?v=11'
+import { local, shape, spawn, distance, invalidate } from './navigation.js?v=11'
+import { arrive } from './sections.js?v=11'
+import { guidance, handle } from './puzzles.js?v=11'
+import { sees as observed } from './perception.js?v=11'
+import { hunt } from './stalker.js?v=11'
+export { sees } from './stalker.js?v=11'
+export { shape } from './navigation.js?v=11'
+import { goal, observe, fixtures, interact } from './guide.js?v=11'
+import { noise, tick, audible } from './keeper.js?v=11'
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
 export function begin(seed) {
@@ -54,6 +57,19 @@ function enter(g, to) {
   g.at = to
   change(g)
   const r = room(g)
+  if (g.sections) {
+    arrive(g)
+    if (r.safe) tell(g, 'Sanctuary · He cannot enter.')
+    else if (r.section !== room(g, g.previous).section)
+      tell(
+        g,
+        r.section < g.depth
+          ? 'Backtracking'
+          : 'Section ' + r.section + ' · ' + g.sections[r.section].theme,
+        2,
+      )
+    return
+  }
   const diff = []
   observe(g, diff)
   if (diff.length) tell(g, diff[0])
@@ -144,7 +160,7 @@ function valid(g, x, z) {
   if (ax > -0.26 || az > -0.26) {
     const pass = exits.find(
       (e) =>
-        (!e.d || e.d.state === 'open') &&
+        (!e.d || (e.d.state === 'open' && !e.d.staff)) &&
         !g.field.blocked[edge(g.at, e.to)] &&
         (x - e.x) * e.nx + (z - e.z) * e.nz > -0.261 &&
         Math.abs((z - e.z) * e.nx - (x - e.x) * e.nz) < e.half,
@@ -193,7 +209,7 @@ export function move(g, dx, dz) {
     if (dx && valid(g, p.x + dx / count, p.z)) p.x += dx / count
     if (dz && valid(g, p.x, p.z + dz / count)) p.z += dz / count
   }
-  return Math.hypot(p.x - x, p.z - z)
+  return Math.min(Math.hypot(dx, dz), Math.hypot(p.x - x, p.z - z))
 }
 
 export function direction(g, target) {
@@ -217,6 +233,9 @@ function targets(g) {
         ? 'Take ' + list(o.stash)
         : 'Close ' + o.label
       : 'Search ' + o.label
+    if (o.role === 'brief') label = 'Read shift note'
+    if (o.role === 'letter') label = 'Read letter'
+    if (o.role === 'task') label = o.done ? 'Checked' : o.action
     if (g.at === 'lobby' && t.index === 0) label = 'Read register'
     if (g.at === 'lobby' && t.index === 1)
       label = g.field.key ? 'Check key rack' : 'Take master key'
@@ -250,7 +269,13 @@ function targets(g) {
       const locked = e.d.state === 'locked'
       out.push({
         ...e,
-        label: (locked ? 'Unlock ' : e.d.state === 'open' ? 'Close ' : 'Open ') + name(g, e.to),
+        label: e.d.staff
+          ? 'Staff only'
+          : locked && g.sections
+            ? g.sections[r.section].task.index === g.sections[r.section].task.steps.length
+              ? g.sections[r.section].task.title
+              : 'Inspect section lock'
+            : (locked ? 'Unlock ' : e.d.state === 'open' ? 'Close ' : 'Open ') + name(g, e.to),
         kind: 'door',
         reach: 2.02,
       })
@@ -264,13 +289,14 @@ function targets(g) {
     })
   if (L.lift !== undefined)
     out.push({ x: liftX, z: -8, kind: 'lift', reach: 2.4, label: 'Service lift' })
-  if (/^\d/.test(g.at)) {
-    out.push({
-      ...local(r, 0, -L.length / 2 + 1.88),
-      kind: 'hide',
-      label: 'Hide under bed',
-      reach: 2.42,
-    })
+  if (/^\d/.test(g.at) || g.sections) {
+    if (!g.sections || ['double', 'twin'].includes(r.type))
+      out.push({
+        ...local(r, 0, -L.length / 2 + 1.88),
+        kind: 'hide',
+        label: 'Hide under bed',
+        reach: 2.42,
+      })
     const wardrobe = objects.find((t) => t.o.label === 'wardrobe')
     if (wardrobe?.o.open && !wardrobe.o.stash.length)
       out.push({ ...wardrobe, kind: 'hide', label: 'Hide in wardrobe', reach: 2.1 })
@@ -304,6 +330,7 @@ export function focus(g) {
   return best
 }
 export function waypoint(g) {
+  if (g.sections) return guidance(g)
   const p = g.walk,
     objective = goal(g),
     r = room(g)
@@ -444,6 +471,11 @@ export function use(g) {
     r = room(g)
   if (!t || p.cool > 0) return
   p.cool = 0.24
+  if (g.sections) {
+    if ((t.o && t.kind !== 'hide') || t.kind === 'clear' || t.d?.staff || t.d?.state === 'locked')
+      return handle(g, t)
+    if (t.kind === 'hide' && observed(g)) return tell(g, 'He saw you. Break sight first.')
+  }
   let note
   if (t.kind === 'leave') {
     g.hiding = ''
@@ -621,11 +653,11 @@ export function advance(g, input, dt) {
     const { side = 0, forward = 0, run = false } = input
     const amount = Math.hypot(side, forward)
     const fast = run && !p.crouch && !p.tired && amount > 0.1
-    p.stamina = clamp(p.stamina + dt * (fast ? -0.135 : 0.095), 0, 1)
+    p.stamina = clamp(p.stamina + dt * (fast ? (p.clock < p.boost ? -0.05 : -0.125) : 0.095), 0, 1)
     if (p.stamina === 0) p.tired = true
     if (p.stamina > 0.26) p.tired = false
     p.eye += ((p.crouch ? 1 : 1.58) - p.eye) * Math.min(1, dt * 10)
-    const speed = ((fast ? 4.8 : p.crouch ? 1.22 : 2.68) * dt) / Math.max(1, amount)
+    const speed = ((fast ? 5 : p.crouch ? 1.3 : 2.8) * dt) / Math.max(1, amount)
     const c = Math.cos(p.yaw),
       s = Math.sin(p.yaw)
     const dist = move(g, (side * c - forward * s) * speed, (-side * s - forward * c) * speed)
@@ -637,6 +669,9 @@ export function advance(g, input, dt) {
       p.effect = fast ? 'run' : p.crouch ? 'quiet' : 'step'
     }
   }
-  const warning = hunt(g, dt, p.x - startX, p.z - startZ)
-  if (warning) tell(g, warning, 4)
+  const warning = hunt(g, dt, p.x - startX, Math.abs(p.z - startZ) > 50 ? 0 : p.z - startZ)
+  if (warning) {
+    tell(g, warning, 4)
+    change(g)
+  }
 }

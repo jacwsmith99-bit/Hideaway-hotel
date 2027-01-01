@@ -1,5 +1,5 @@
-import { entryNote } from './entrance.js?v=10'
-import { arrange } from './plan.js?v=10'
+import { entryNote } from './entrance.js?v=11'
+import { arrange } from './plan.js?v=11'
 // All mutable state, including the random stream, lives in the save.
 export function random(g) {
   g.rng = (Math.imul(1664525, g.rng) + 1013904223) >>> 0
@@ -30,6 +30,8 @@ export function route(g, from, to, sound = false) {
     seen.add(p.id)
     for (const id of room(g, p.id).links) {
       if (seen.has(id)) continue
+      if (g.sections && !sound && (room(g, id).safe || door(g, id, p.id)?.state === 'locked'))
+        continue
       const shut = door(g, id, p.id)?.state !== 'open' && door(g, id, p.id)
       const stairs = room(g, id).floor !== room(g, p.id).floor
       const cost = sound

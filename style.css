@@ -850,7 +850,7 @@ dialog button {
 }
 #content input {
   font: 20px var(--mono);
-  letter-spacing: .4em;
+  letter-spacing: 0.4em;
 }
 
 #walk.escaping > :not(#frame) {
@@ -860,8 +860,10 @@ dialog button {
   text-align: center;
   padding: 9px;
   color: #fce6ae;
-  font: 36px/1.2 Georgia, serif;
-  letter-spacing: .13em;
+  font:
+    36px/1.2 Georgia,
+    serif;
+  letter-spacing: 0.13em;
   text-shadow: 0 0 14px #ffd17894;
   background: linear-gradient(110deg, #0e232a, #335055, #10252f);
   border-block: 2px solid var(--brass);
@@ -874,10 +876,12 @@ dialog button {
 }
 #content .emblems button {
   text-align: center;
-  font: 29px/1 Georgia, serif;
+  font:
+    29px/1 Georgia,
+    serif;
   border-radius: 50%;
   color: #f4d79f;
-  background: radial-gradient(#432c1a,#1b1410);
+  background: radial-gradient(#432c1a, #1b1410);
   border: 3px double var(--brass);
   width: 54px;
   height: 54px;
@@ -885,4 +889,99 @@ dialog button {
 }
 #content .emblems button:active {
   background: #886038;
+}
+
+#edition {
+  text-align: center;
+  color: #efbc85;
+  text-transform: uppercase;
+  font: 12px var(--mono);
+  letter-spacing: 0.4em;
+  margin: 8px 0 14px;
+}
+#count {
+  color: #e18c77;
+  font-size: 14px;
+}
+#pausePanel.live {
+  width: min(90vw, 430px);
+  max-height: 90dvh;
+  border: 1px solid #856648;
+  background: #171816f5;
+}
+#pausePanel.live::backdrop {
+  background: #03020042;
+  backdrop-filter: none;
+}
+#pausePanel.paper {
+  background: linear-gradient(108deg, #cfb589, #f7e7bd 56%, #dbc39b);
+  color: #382516;
+  box-shadow: 0 8px 35px #0008;
+  border: 6px double #836942;
+}
+#pausePanel.paper :is(header, button, h2, h3, p) {
+  background: transparent;
+  color: #412a18;
+}
+#pausePanel.paper #content p {
+  font: 18px/1.45 var(--mono);
+  margin-block: 18px;
+}
+#content .dial {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+#content .dial:has(:nth-child(4):last-child) {
+  grid-template-columns: repeat(4, 1fr);
+}
+#content .dial button {
+  font: 15px var(--mono);
+  padding: 5px;
+  text-align: center;
+  border: 1px solid #876638;
+  border-radius: 4px;
+  background: #282621;
+  min-height: 42px;
+}
+#content .dial button:active {
+  background: #826343;
+}
+#options {
+  max-height: 90dvh;
+  overflow: auto;
+}
+@media (max-height: 480px) {
+  #pausePanel.live {
+    padding: 0 14px 6px;
+  }
+  #pausePanel.live #content p {
+    font-size: 14px;
+    margin: 2px;
+  }
+  #pausePanel.live header {
+    padding: 0;
+  }
+  #edition {
+    margin: 3px 0;
+  }
+}
+#content .clockControls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+#content .dial button[aria-pressed='true'] {
+  color: #b0dfab;
+  border-color: #8bac75;
+  background: #293728;
+}
+#content .dial:has(button[aria-pressed]) {
+  grid-template-columns: repeat(2, 1fr);
+}
+#pausePanel.live #content p:has(+ .clockControls) {
+  text-align: center;
+  letter-spacing: 0.2em;
+  font: 26px var(--mono);
+  color: #efc57a;
 }

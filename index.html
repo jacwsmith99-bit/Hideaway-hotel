@@ -8,8 +8,8 @@
     />
     <meta name="theme-color" content="#101311" />
     <title>Hideaway Hotel</title>
-    <link rel="stylesheet" href="style.css?v=10" />
-    <script type="module" src="src/main.js?v=10"></script>
+    <link rel="stylesheet" href="style.css?v=11" />
+    <script type="module" src="src/main.js?v=11"></script>
   </head>
   <body>
     <main>
@@ -17,6 +17,7 @@
       <section id="menu" aria-label="Main menu">
         <div class="title">
           <h1>Hideaway<span>Hotel</span></h1>
+          <div id="edition">No Vacancy</div>
           <nav>
             <button id="start">Start</button>
             <button id="continue" disabled>Continue</button>
@@ -39,7 +40,7 @@
             ><span id="count"></span>
           </button>
         </div>
-        <button id="roomActions">Actions</button>
+        <button id="roomActions">Light</button>
         <div id="compass"><i></i><span></span></div>
         <div id="aim"></div>
         <div id="target"></div>
@@ -116,9 +117,17 @@
         <h2>Settings</h2>
         <label
           >Play mode<select id="visual">
-            <option value="walk">Real time</option>
-            <option value="commands">Commands · 3D</option>
-            <option value="text">Text only</option>
+            <option value="walk">No Vacancy · Real time</option>
+            <option value="commands">Classic · Commands 3D</option>
+            <option value="text">Classic · Text only</option>
+          </select></label
+        >
+        <label
+          >Next run difficulty<select id="difficulty">
+            <option value="0">Guest</option>
+            <option value="1" selected>No Vacancy</option>
+            <option value="2">Trespasser</option>
+            <option value="3">Unwelcome</option>
           </select></label
         >
         <label

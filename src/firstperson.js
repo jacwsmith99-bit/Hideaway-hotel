@@ -1,20 +1,7 @@
-import { lockStatus, symbols, projection } from './entrance.js?v=10'
-import {
-  actions,
-  pressSeal,
-  perform,
-  advance,
-  callLift,
-  direction,
-  distract,
-  focus,
-  tell,
-  use,
-  waypoint,
-} from './walk.js?v=10'
-import { cameras, details, goal } from './guide.js?v=10'
-import { items, name, room, route } from './world.js?v=10'
-
+import { advance, direction, focus, tell, use, waypoint } from './walk.js?v=11'
+import { room } from './world.js?v=11'
+import { current, consume, objective, unlock } from './puzzles.js?v=11'
+import { pad } from './sections.js?v=11'
 const $ = (id) => document.getElementById(id)
 const limit = (n, low, high) => Math.max(low, Math.min(high, n))
 const label = (id, text) => {
@@ -46,6 +33,7 @@ function effects() {
       drawer: [970, 0.13, 0.22],
       key: [4300, 0.075, 0.14],
       hit: [130, 0.9, 0.48],
+      ring: [1960, 0.19, 0.35],
       creak: [480, 0.09, 0.46],
     }[kind]
     const src = ctx.createBufferSource(),
@@ -54,7 +42,7 @@ function effects() {
     src.buffer = buffer
     filter.type = 'lowpass'
     filter.frequency.value = hz
-    filter.Q.value = kind === 'creak' ? 12 : 2
+    filter.Q.value = kind === 'ring' ? 25 : kind === 'creak' ? 12 : 2
     const t = ctx.currentTime
     filter.frequency.exponentialRampToValueAtTime(hz * 0.48, t + seconds)
     gain.gain.setValueAtTime(0.001, t)
@@ -71,7 +59,7 @@ function effects() {
   return { play, enable }
 }
 
-export function firstPerson({ save, exit, paint }) {
+export function firstPerson({ save, exit, paint, again, record }) {
   const stage = $('walk'),
     panel = $('pausePanel'),
     book = $('content'),
@@ -94,6 +82,7 @@ export function firstPerson({ save, exit, paint }) {
     marker,
     marked = -1,
     previousStep = 0
+  let runningPanel = false
   const active = () => g && !g.outcome && !panel.open
   function reset() {
     keys.clear()
@@ -107,10 +96,15 @@ export function firstPerson({ save, exit, paint }) {
   function close() {
     reset()
     panel.close()
+    runningPanel = false
     last = performance.now()
     if (active()) lock()
   }
-  function open(title) {
+  function open(title, live = false) {
+    runningPanel = live
+    panel.classList.toggle('live', live)
+    panel.classList.remove('paper')
+    label('back', live ? 'Put away' : 'Resume')
     reset()
     document.exitPointerLock?.()
     label('pauseTitle', title)
@@ -135,13 +129,14 @@ export function firstPerson({ save, exit, paint }) {
     g = null
     reset()
     panel.close()
+    runningPanel = false
     stage.hidden = true
     exit()
   }
   function help() {
     open('Paused')
     note(
-      'Find all six items and return to the chained front doors between the lobby stairs. The gold arrow points toward the next stop.',
+      'Reach the next numbered door. Read the shift note, solve the lock and keep moving. Green sanctuaries are safe. The Keeper can take staff shortcuts.',
     )
     note(
       coarse
@@ -149,12 +144,12 @@ export function firstPerson({ save, exit, paint }) {
         : 'WASD to move. Click to capture the mouse, or drag to look. E to interact, Shift to run, C to crouch, F for flashlight, N for notebook. Esc pauses.',
     )
     note(
-      'Open furniture, then interact again to take items. Hide at a bed or inside an empty open wardrobe. You can survive two wounds.',
+      'Search suitcases for supplies. Hide under beds or in open wardrobes once you break sight. A third wound ends your run. Notes and locks leave you exposed.',
     )
     note(
       coarse
-        ? 'Tap Actions beneath the notebook for room controls and tools near exits.'
-        : 'Press R for room controls and tools near exits.',
+        ? 'Tap Light for your flashlight. Use supplies from the notebook.'
+        : 'Press Q to use the first supply. Tab opens the notebook.',
     )
     button('Open notebook', journal)
     button('Direction hints · ' + (g.walk.heading ? 'On' : 'Off'), () => {
@@ -168,222 +163,134 @@ export function firstPerson({ save, exit, paint }) {
     button('Save and return to menu', quit)
   }
   function light() {
-    if (!g.bag.includes('flashlight')) return tell(g, 'Find the flashlight first.')
     if (g.field.charge > 0) g.light = !g.light
     tell(g, g.field.charge ? 'Flashlight ' + (g.light ? 'on' : 'off') : 'The battery is dead.')
   }
+  function quick(item) {
+    tell(g, consume(g, item))
+    save(g)
+  }
   function journal() {
     open('Notebook')
-    const dest = goal(g),
-      f = g.field
-    const near = focus(g)
-    const trick =
-      near?.o?.label === 'bedside drawer' && !f.alarm
-        ? 'Set bedside alarm · 25s'
-        : near?.o?.label === 'reception desk'
-          ? 'Ring the desk bell'
-          : near?.kind === 'door' && near.d.state === 'open' && f.kit.includes('glass bottle')
-            ? 'Throw bottle into ' + name(g, near.to)
-            : null
-    if (trick)
-      button(trick, () => {
-        distract(g)
+    const s = current(g),
+      q = s.task,
+      f = g.field,
+      t = objective(g)
+    add('h3', 'Section ' + pad(g.depth) + ' · ' + s.theme + ' · ' + g.score + ' pts')
+    note(q.read || q.free ? q.text : 'Find the shift note in ' + room(g, s.entry).name + '.')
+    note('Next — ' + t.title + ' · ' + room(g, t.id).name)
+    for (const step of q.steps.slice(0, q.index)) note('✓ ' + (step.part || step.title))
+    add('h3', 'Pockets · ' + f.kit.length + ' / 4')
+    button('Flashlight · ' + f.charge + 's', () => {
+      light()
+      close()
+    })
+    for (const [i, item] of f.kit.entries()) {
+      button('Use ' + item, () => {
+        quick(item)
         close()
       })
-    add('h3', 'Front doors  ·  ' + g.bag.length + ' of 6')
-    note(lockStatus(g))
-    let id = g.at
-    const path = []
-    while (id !== dest.id && path.length < 30) {
-      id = route(g, id, dest.id).first
-      path.push(name(g, id))
-    }
-    note(dest.label + ' — ' + (path.join(' → ') || 'here'))
-    if (!f.book) note('The manager kept the shift book in the bedside drawer of Room 204.')
-    for (const item of Object.keys(items)) {
-      if (g.bag.includes(item)) note('✓ ' + item)
-      else if (f.leads[item])
-        button(
-          (dest.label.startsWith(item) ? '◆ ' : '◇ ') + item + ' — ' + details(g, item),
-          () => {
-            f.track = item
-            g.walk.heading = true
-            marked = -1
-            close()
-          },
-        )
-      else note('○ ' + item)
-    }
-    add('h3', 'Pockets  ·  ' + g.injury + ' / 3 wounds')
-    if (f.key) note('Master key')
-    if (g.bag.includes('flashlight'))
-      button('Flashlight · ' + (g.light ? 'on' : 'off') + ' · ' + f.charge + 's', () => {
-        light()
-        close()
-      })
-    for (const item of new Set(f.kit)) {
-      const heal = item === 'bandage' || item === 'painkillers'
-      if ((heal && g.injury) || item === 'batteries')
-        button('Use ' + item, () => {
-          f.kit.splice(f.kit.indexOf(item), 1)
-          if (heal) g.injury--
-          else f.charge += 180
-          close()
+      if (f.kit.length === 4)
+        button('Discard ' + item, () => {
+          f.kit.splice(i, 1)
+          journal()
         })
-      else note(item)
     }
-    if (f.kit.includes('glass bottle'))
-      note('Face an open door and check this notebook to throw a bottle.')
-    if (g.notes.length) add('h3', 'Records')
-    for (const text of [...g.notes].reverse()) note(text)
-  }
-  // One still per channel change using the existing renderer. The game stays
-  // paused, and the feed has its own camera pose and no player flashlight.
-  function monitors(status) {
-    open('Security cameras')
-    if (g.field.power && room(g).lit) {
-      const channel = add('select', '')
-      channel.setAttribute('aria-label', 'Stairwell camera')
-      for (const id of cameras) channel.add(new Option(name(g, id), id))
-      const still = add('canvas', '')
-      const source = $('scene')
-      channel.onchange = () => {
-        const at = channel.value,
-          r = room(g, at),
-          L = r.layout
-        still.hidden = !r.lit
-        if (!r.lit) return
-        const walk = {
-          ...g.walk,
-          x: L.x,
-          y: L.y,
-          z: L.z + L.D / 2 - 0.7,
-          eye: 2.23,
-          bob: 0,
-          pitch: -0.17,
-          yaw: 0,
-          swing: null,
-          pull: null,
-        }
-        try {
-          paint({ ...g, at, walk, light: false })
-          still.width = source.width
-          still.height = source.height
-          still.getContext('2d').drawImage(source, 0, 0)
-        } finally {
-          paint(g)
-        }
-      }
-      channel.onchange()
+    add('h3', 'Recent documents')
+    for (const a of [...g.notes].reverse()) {
+      add('h3', pad(a.n) + ' · ' + a.title)
+      note(a.body)
     }
-    note(status)
-    button('Office controls', () => controls())
   }
-  function safe() {
-    open('Office safe')
-    note('Four digits · Use the new extension.')
-    const form = add('form', ''),
-      input = document.createElement('input')
-    input.inputMode = 'numeric'
-    input.placeholder = '0000'
-    input.autocomplete = 'off'
-    input.maxLength = 4
-    input.required = true
-    input.pattern = '[0-9]{4}'
-    input.setAttribute('aria-label', 'Safe combination')
-    const submit = document.createElement('button')
-    submit.textContent = 'Unlock'
-    form.append(input, submit)
-    const result = note('')
-    result.setAttribute('role', 'status')
-    form.onsubmit = (e) => {
-      e.preventDefault()
-      const msg = perform(g, 'open safe ' + input.value)
-      if (g.field.safe) controls(msg)
-      else {
-        result.textContent = msg
-        input.select()
+  function puzzle(q) {
+    open(q.title, true)
+    label('back', 'Step away')
+    const clue = g.notes.filter((a) => a.n === g.depth && q.steps.some((t) => t.note === a.body))
+    note(q.text + ' ' + clue.map((a) => a.body).join(' / '))
+    const display = note(''),
+      grid = add('div', '')
+    grid.className = 'dial'
+    function submit(keys) {
+      if (unlock(g, keys)) {
+        tell(g, 'The door swings open.')
         save(g)
+        close()
+      } else {
+        display.textContent = 'Rejected · Try again'
       }
     }
-    button('Office controls', () => controls())
-  }
-  function controls(message) {
-    const options = actions(g)
-    if (!options.length && !message) return
-    open(room(g).name)
-    if (message) note(message)
-    for (const { cmd, label, to } of options) {
-      button(label, () => {
-        if (cmd === 'inspect safe' && (room(g).lit || g.light)) return safe()
-        const result = perform(g, cmd, to)
-        if (cmd === 'check monitors') monitors(result)
-        else controls(result)
-      })
+    const tick = () => {
+      if (!g.walk.muted) fx.play('key')
     }
-  }
-  function seal() {
-    open('The glass seal')
-    const row = add(
-      'div',
-      projection(g)
-        .map((x) => symbols[x])
-        .join('  '),
-    )
-    row.className = 'projection'
-    row.setAttribute('aria-label', projection(g).join(', '))
-    note('The prism lights the glass. The lock reads “As seen from the street”.')
-    const keys = add('div', ''),
-      result = add('p', 'Press three emblems in order.')
-    result.setAttribute('role', 'status')
-    keys.className = 'emblems'
-    let chosen = []
-    for (const [name, glyph] of Object.entries(symbols)) {
-      const key = document.createElement('button')
-      key.textContent = glyph
-      key.setAttribute('aria-label', name)
-      keys.append(key)
-      key.onclick = () => {
-        if (!g.walk.muted) fx.play('key')
-        chosen.push(name)
-        if (chosen.length < 3) {
-          result.textContent = chosen.join(' · ') + ' · …'
-          return
-        }
-        result.textContent = pressSeal(g, chosen.join(' '))
-        chosen = []
-        if (g.outcome) {
-          if (!g.walk.muted) fx.play('door')
-          save(g)
-          close()
-        }
+    if (q.type === 'clock') {
+      let hour = 12,
+        minute = 0
+      const face = () => {
+        tick()
+        display.textContent = hour + ' : ' + String(minute).padStart(2, '0')
       }
+      grid.className = 'clockControls'
+      for (const [text, change] of [
+        ['Hour +', () => (hour = (hour % 12) + 1)],
+        ['Minute +15', () => (minute = (minute + 15) % 60)],
+      ]) {
+        const key = button(text, () => {
+          change()
+          face()
+        })
+        grid.append(key)
+      }
+      face()
+      button('Set clock', () => submit((String(hour) + String(minute).padStart(2, '0')).split('')))
+      return
     }
+    if (q.type === 'breaker') {
+      const selected = new Set()
+      for (const key of q.buttons) {
+        const el = button(key + ' · OFF', () => {
+          tick()
+          if (selected.has(key)) selected.delete(key)
+          else selected.add(key)
+          el.textContent = key + (selected.has(key) ? ' · ON' : ' · OFF')
+          el.setAttribute('aria-pressed', selected.has(key))
+        })
+        grid.append(el)
+      }
+      button('Restore current', () => submit([...selected]))
+      return
+    }
+    let keys = []
+    function show() {
+      display.textContent = keys.concat(Array(q.answer.length - keys.length).fill('—')).join('  ')
+    }
+    show()
+    for (const key of q.buttons) {
+      const el = document.createElement('button')
+      el.textContent = key
+      el.onclick = () => {
+        tick()
+        keys.push(key)
+        if (keys.length < q.answer.length) return show()
+        submit(keys)
+        keys = []
+      }
+      grid.append(el)
+    }
+    button('Clear', () => {
+      keys = []
+      show()
+    })
   }
   function act() {
     if (!active()) return
     fx.enable()
     const action = use(g)
-    if (action === 'inspect') {
-      open('The front doors')
-      note(
-        g.unlocked === 3
-          ? 'Both chains are off. A triangular socket catches the light.'
-          : 'Each chain needs a matching pair of items. Once released, it stays off.',
-      )
-      note(lockStatus(g))
-      button('Open notebook', journal)
-    }
-    if (action === 'seal') seal()
-    if (action === 'security') controls()
-    if (action === 'lift') {
-      open('Service lift')
-      for (const to of g.lift.stops)
-        if (to !== g.at)
-          button(room(g, to).floor + ' · ' + name(g, to), () => {
-            callLift(g, to)
-            close()
-          })
+    if (action?.panel) puzzle(action.panel)
+    else if (action?.body) {
+      open(action.title, true)
+      panel.classList.add('paper')
+      note(action.body)
+      add('h3', 'Copied to notebook · Time is passing')
     }
     save(g)
   }
@@ -407,7 +314,7 @@ export function firstPerson({ save, exit, paint }) {
     if (active()) g.walk.crouch = !g.walk.crouch
   }
   $('roomActions').onclick = () => {
-    if (active()) controls()
+    if (active()) light()
   }
   $('pause').onclick = help
   $('journal').onclick = journal
@@ -480,8 +387,8 @@ export function firstPerson({ save, exit, paint }) {
       case 'KeyF':
         light()
         break
-      case 'KeyR':
-        controls()
+      case 'KeyQ':
+        quick(g.field.kit[0])
         break
       case 'KeyN':
       case 'Tab':
@@ -496,10 +403,10 @@ export function firstPerson({ save, exit, paint }) {
   })
   document.addEventListener('keyup', (e) => keys.delete(e.code))
   window.addEventListener('blur', () => {
-    if (active()) help()
+    if (active() || runningPanel) help()
   })
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && active()) help()
+    if (document.hidden && (active() || runningPanel)) help()
   })
   window.addEventListener('pagehide', () => {
     if (g) save(g)
@@ -512,12 +419,10 @@ export function firstPerson({ save, exit, paint }) {
       marker = waypoint(g)
       marked = p.stair ? -1 : p.revision
       label('area', p.stair ? 'Stairwell' : room(g).name)
-      label(
-        'level',
-        p.stair ? 'Grand Estate' : room(g).floor === 0 ? 'Basement' : 'Floor 0' + room(g).floor,
-      )
-      label('count', g.bag.length + '/6')
+      label('level', 'Section ' + pad(room(g).section) + (room(g).safe ? ' · Safe' : ''))
     }
+    label('count', '♥'.repeat(3 - g.injury) + '♡'.repeat(g.injury))
+    label('roomActions', g.light ? 'Light · ' + g.field.charge : 'Light')
     $('roomActions').hidden = !!(p.lift || p.stair || g.hiding)
     $('compass').hidden = !p.heading || !!p.lift || !!g.hiding
     const angle = direction(g, marker)
@@ -558,7 +463,8 @@ export function firstPerson({ save, exit, paint }) {
   }
   function frame(time) {
     if (!g) return
-    if (active()) {
+    if (active() || runningPanel) {
+      const injuries = g.injury
       const dt = limit((time - last) / 1000, 0, 0.35),
         p = g.walk
       p.aspect = window.innerWidth / Math.max(1, window.innerHeight)
@@ -573,6 +479,11 @@ export function firstPerson({ save, exit, paint }) {
       }
       for (let elapsed = 0; elapsed < dt; elapsed += 0.04)
         advance(g, input, Math.min(0.04, dt - elapsed))
+      if (injuries !== g.injury && runningPanel && !g.outcome) close()
+      if (p.checkpoint) {
+        delete p.checkpoint
+        save(g)
+      }
       paint(g)
       hud()
       if (p.clock > saveAt) {
@@ -580,41 +491,26 @@ export function firstPerson({ save, exit, paint }) {
         save(g)
       }
     }
-    if (g.outcome === 'won' && g.walk.opening != null) {
-      const p = g.walk
-      p.clock += limit((time - last) / 1000, 0, 0.1)
-      const t = p.clock - p.opening
-      if (t < 2.1) {
-        // A short, centred view of the doors opening. No further AI ticks.
-        const a = p.exitPose,
-          u = limit(-t / 0.48, 0, 1),
-          blend = u * u * (3 - 2 * u)
-        Object.assign(p, {
-          x: a.x * blend,
-          z: 6.1 + (a.z - 6.1) * blend - Math.max(0, t - 1) * 2.2,
-          pitch: a.pitch * blend,
-          yaw: a.yaw * blend,
-          bob: 0,
-          eye: 1.58 + (a.eye - 1.58) * blend,
-        })
-        stage.classList.add('escaping')
-        paint(g)
-        last = time
-        raf = requestAnimationFrame(frame)
-        return
-      }
-    }
     if (g.outcome) {
-      open(g.outcome === 'won' ? 'You escaped' : 'Caught')
+      const best = record(g)
+      open('You never checked out')
       note(g.walk.notice)
+      add('h3', 'Depth ' + pad(g.depth) + ' · ' + g.score + ' pts')
       note(
-        g.bag.length +
-          ' of 6 items · ' +
+        g.solved +
+          ' puzzles · ' +
+          g.documents +
+          ' documents · ' +
           Math.floor(g.time / 60) +
-          ' min ' +
+          'm ' +
           (g.time % 60) +
-          ' sec',
+          's',
       )
+      note('Personal best · ' + best.depth + ' sections · ' + best.score + ' pts')
+      button('Check in again', () => {
+        quit()
+        again()
+      })
       button('Return to menu', quit)
       return
     }

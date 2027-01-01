@@ -1,6 +1,6 @@
-import { shape, distance, exitTo } from './navigation.js?v=10'
-import { room, edge } from './world.js?v=10'
-import { stairX, stairRun } from './plan.js?v=10'
+import { shape, distance, exitTo } from './navigation.js?v=11'
+import { room, edge } from './world.js?v=11'
+import { stairX, stairRun } from './plan.js?v=11'
 
 // Trace eye-height rays through the actual door openings. Clearance boxes for
 // movement include shoulder room, and a low desk is not full-height cover.
@@ -12,6 +12,8 @@ function occluders(g, id) {
     cover = []
   const add = (x, z, w, d, h, base = 0) =>
     cover.push([L.x + x - w, L.y + base, L.z + z - d, L.x + x + w, L.y + h, L.z + z + d])
+  if (r.screen) add(r.screen.x, r.screen.z, 1.27, 0.12, 2.25)
+  if (r.type === 'reception') add(1, 1, 2.57, 0.59, 1.06)
   if (id === 'lobby') {
     add(0, -8.85, 12, 1.15, 4.6, 4.22)
     add(0, 6.25, 2.57, 0.59, 1.06)
@@ -158,7 +160,7 @@ export function sees(g, alerted = false) {
   const k = g.keeper,
     b = k.body,
     p = g.walk
-  if (g.hiding || p.lift) return false
+  if (g.hiding || p.lift || room(g).safe || k.transit > 0) return false
   if (b.shaft || p.stair) return onSteps(g)
   const d = distance(b, p)
   if (d > (g.light ? 23 : !room(g).lit ? 2.4 : p.crouch ? 7 : 17)) return false

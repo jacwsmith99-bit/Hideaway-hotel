@@ -1,6 +1,6 @@
 # Hideaway Hotel
 
-A real-time first-person survival horror game in a procedurally arranged hotel. Find six items, avoid the groundskeeper and escape through the chained front doors.
+A real-time first-person survival horror game in a procedurally arranged hotel. In **No Vacancy**, follow the numbered doors as far as you can. Each wing has a different obstacle and the same groundskeeper. There is no final door.
 
 ## Run
 
@@ -14,34 +14,32 @@ Open [localhost:8000](http://localhost:8000/). The root also works as a GitHub P
 
 ## Real-time play
 
-Press **Start** to begin behind reception. Look toward the register and interact. The arrow points toward the next doorway or object. Walk around the desk to reach the key rack. The manager’s shift book in Room 204 adds leads to your notebook. Choose one to change the arrow’s destination. You can switch off direction hints in Pause.
+Choose a seed and difficulty in Settings or press **Start** for a fresh hotel. Read the shift note at reception. Walk around the desk to follow the arrow. Find the brass key, then open the numbered exit. Each new wing has a shift note on a desk near the entrance. Disable the arrow in Pause to explore unaided.
 
 | Action | Phone | Keyboard and mouse |
 | --- | --- | --- |
 | Move and look | Left stick and drag the view | WASD and mouse, or arrow keys to turn |
 | Interact | Hand button | E or click with mouse captured |
-| Room controls and tools | Actions below the book | R |
+| Use supply | Notebook | Q for first supply or Tab to choose |
 | Sprint | Hold running figure | Hold Shift |
 | Crouch | Tap crouching figure | C |
 | Notebook | Book at top right | N or Tab |
-| Flashlight | Notebook after collecting it | F |
+| Flashlight | Light | F |
 | Pause | Top left | Escape or P |
 
-Open a container, then interact again to collect a visible item. Face a bed, an open empty wardrobe or the stage curtains to hide. Interact again to emerge. Sprinting carries farther than walking. To set a distraction, open the notebook while facing a bedside drawer, the reception desk or an open door with a bottle in your pocket. You can take two wounds. A third ends your run.
+Notes and lock panels leave you exposed. Dismiss them to move, or pause with the notebook and review your copies. Your two most recent sections stay in the notebook. A third wound ends the run. Your deepest section and best score are recorded separately for each difficulty.
 
-Face the office safe and monitors and use the hand, or open **Actions**. The appointment book gives the four-digit code. Restore security power in the basement to check stills from the stair cameras. The workshop bench holds the key to the supply cabinet. Check **Actions** near an exit to use a mirror, wedge or trolley.
+Follow the clue, recover parts and operate the amber-lit numbered lock. Green lamps mark a released lock. Some passages lead through adjoining rooms. There is limited backtracking. Once you enter another new wing, the oldest wing seals behind you. Every tenth section is a sanctuary.
 
-The twin staircases reach the mezzanine. For guest rooms, use the West or East stairs, turn at the landing and walk up the second flight. The lift also serves the basement and guest floors. Follow the red carpet between the stairs to inspect the front doors.
+Check suitcases for supplies. You have four slots. Keys and puzzle parts take no space. Bandages heal one wound, batteries recharge the light, energy drinks restore stamina and painkillers reduce sprint fatigue. A spare fuse can bypass a missing fuse. Set an alarm to ring in eight seconds, throw a bottle through an open doorway or wedge a side door shut. Break sight before hiding under a bed or in an open wardrobe.
 
-Each chain needs two items. Oil the brass lock and turn its key, or fit the cutter jaws to the handles to cut the iron chain. The iron chain hits the floor loudly. You can release either chain first and come back later. With both removed, shine the flashlight through the glass prism and use the three projected marks to solve the seal.
+The Keeper uses connected staff doors and can get ahead of you. He follows sound, waits beside openings, retreats from sight and attacks when he controls your escape. Don't sprint blindly through doorways.
 
-The groundskeeper follows sounds, waits beside doorways and closes in when your back is turned. Catch him in the open and he’ll usually bolt for cover. Check blind corners before sprinting through them. If he gets between you and your only exit, he may rush you.
+No Vacancy saves on interactions, on section changes, periodically and on pause or leaving the page. Death clears its slot. The old real-time slot remains untouched and cannot resume in No Vacancy. The original six-item escape is still available in the two Classic command modes.
 
-The groundskeeper moves while you stand still. The notebook, room controls, lift selection and pause screen stop the clock. Progress saves locally every five seconds during play, on interactions, and when pausing or leaving the page. Death and escape clear the current slot. Real-time and command modes have separate saves. Choose the matching mode in Settings before continuing a previous run.
+## Classic command play
 
-## Command play
-
-Choose **Commands · 3D** or **Text only** in Settings. Press **Start**. Type a command and press Return. The camera follows your commands. The hotel waits while you read. In Settings, Camera movement defaults to **Smooth**. Choose **Instant** to skip travel animations or **Use device setting** to follow Reduce Motion. Settings lets you choose text size, typeface, hotel seed and **Text only** mode. If WebGL is unavailable, play continues in text.
+Choose **Classic · Commands 3D** or **Classic · Text only** in Settings. Press **Start**. Type a command and press Return. The camera follows your commands. The hotel waits while you read. In Settings, Camera movement defaults to **Smooth**. Choose **Instant** to skip travel animations or **Use device setting** to follow Reduce Motion. Settings lets you choose text size, typeface, hotel seed and **Text only** mode. If WebGL is unavailable, play continues in text.
 
 - Start with `look`, `read register` or `examine desk`. Try `look left`, `look right`, `look behind me` and `look ahead`. Use `look` to reset the view.
 - Use any listed exit name or a nearby room number. `route to 532` or `route to lobby` gives walking directions from the hotel directory. Follow them one step at a time. `recall` lists places you visited.
@@ -50,7 +48,7 @@ Choose **Commands · 3D** or **Text only** in Settings. Press **Start**. Type a 
 - `help`, `inventory`, `notes`, `status`, `seed` and directions cost no time. Commas and “then” chain commands. A warning can cut a sequence short.
 - Type `menu` or press Escape to return to the title. Continue restores one run in the same browser and origin, including the last 300 transcript entries. Death and escape clear the slot. Earlier runs keep your progress and adopt the connected floor plan. Type `look` after loading to see current exits. Directions in older transcript entries may be out of date.
 
-## Following leads
+### Following leads
 
 Read the register and take the master key. The brass line shows the current objective. Tap it for directions, then use the suggested commands or open **Actions** to choose any exit. Visiting the night manager in Room 204 is optional. The shift book in the bedside drawer gives you a lead and names the staff who kept the other receipts.
 
@@ -61,7 +59,7 @@ Open **Notebook** and tap a lead to follow it, or type `track prism`. Staff assi
 - Use `toggle breaker` at the stairs to cut or restore a floor’s lighting. The security circuit in the basement feeds the office monitors. Check the office appointment book for a safe combination. Type `open safe` followed by four digits or enter them in **Actions**.
 - `use bandage` heals one injury. Painkillers temporarily remove the movement penalty. Batteries add three minutes of flashlight time. The flashlight reserves one flash for the prism.
 
-## The hotel
+### The original hotel
 
 The basement, reception floor, four guest floors and attic share one 3D layout. The Grand Estate has 224 indoor locations including 128 guest rooms. Two switchback stairwells link all seven levels. An enclosed service lift runs between the basement and fifth floor. Guest room placements, contents and leads vary by seed.
 
@@ -75,10 +73,13 @@ Type `west`, `up`, `201` and `look behind me` to walk from reception to a guest 
 
 Run `node --test` with Node.js 20 or newer. No dependency install is required.
 
+- `src/sections.js` builds No Vacancy with `checkIn(seed, difficulty)`. Independent streams select geometry, decor, puzzles and supplies. The previous, active and next sections share aligned openings. The oldest section retires to a staff vestibule, with travel time carried forward. Positions rebase every hundred sections.
+- `src/puzzles.js` defines section objectives, documents, item effects, guidance and lock verification. Add templates to the appropriate complexity pool and keep each dependency reachable before the numbered door.
+- `test/vacancy.test.js` drives the movement and interaction controllers through 120 sections with reloads, validates both faces of doors and checks generation, health, sanctuary and staff access.
 - `src/walk.js` handles continuous movement, collisions, interactions, stairs and lift travel.
 - `src/stalker.js` chooses ambushes, retreats and attacks in real time. `src/perception.js` checks sight in both directions. `src/navigation.js` shares collision geometry between actors and routes the keeper across walkable surfaces.
 - `src/firstperson.js` handles controls, the live clock, HUD, notebook, pause and synthesized effects.
-- `src/entrance.js` shares the front door puzzle between walking and command modes.
+- `src/entrance.js` defines the original Grand Estate escape puzzle.
 - `src/world.js` generates seeded rooms and clues, calculates routes and upgrades existing saves.
 - `src/plan.js` positions the rooms, derives matching doorways from shared walls and connects the stairs and lift.
 - `src/travel.js` plots routes around furniture and samples camera position, heading and elevator travel over time.

@@ -1,4 +1,4 @@
-import { stairX } from './plan.js?v=10'
+import { stairX } from './plan.js?v=11'
 // Viewpoints are in room-local metres. Last three values give the look target.
 export const viewpoints = {
   lobby: {
@@ -123,6 +123,82 @@ export function decorate(r, id, tools) {
     for (let i = -1; i <= 1; i++) {
       box(p, 0, H - 0.14, i * d * 0.32, w, 0.28, 0.24, wood)
       box(p, i * w * 0.29, H - 0.14, 0, 0.24, 0.28, d, wood)
+    }
+  }
+  if (r.section) {
+    // Unreachable tiers repeat the current section number above the player.
+    if (r.impossible) {
+      for (const side of [1, 3])
+        for (let y = 3.55; y + 2.6 < H; y += 3) {
+          const wall = walls[side]
+          box(wall, 0, y, 0.28, d, 0.19, 0.58, walnut)
+          box(wall, 0, y + 0.07, 0.59, d, 0.06, 0.06, gold)
+          for (const x of [-4, -2, 0, 2, 4]) {
+            box(wall, x, y + 1.24, 0.12, 1.31, 2.42, 0.13, ink)
+            box(wall, x, y + 1.22, 0.21, 1.12, 2.19, 0.09, wood)
+            plaque(wall, x, y + 1.7, 0.28, String(r.section), 0.6)
+            ball(wall, x + 0.38, y + 1.06, 0.31, 0.072, 0.072, 0.072, gold)
+            box(wall, x, y + 0.13, 0.28, 1.16, 0.045, 0.21, shine)
+          }
+        }
+      chandelier(0, 0, 3.95, 1.22)
+    }
+    if (r.variant === 'Winter garden' && type === 'hall') {
+      for (const side of [0, 2])
+        for (const x of [-w * 0.32, w * 0.32]) {
+          if (
+            !Object.values(r.layout.portals).some(([s, t]) => s === side && Math.abs(t - x) < 1.6)
+          )
+            framed(walls[side], x, 1.7, 0.16, 1.35, 2.3, 'window')
+        }
+    }
+    if (type === 'reception') {
+      chandelier(0, -2.9, 3.36, 1.25)
+      for (const sign of [-1, 1]) {
+        framed(walls[0], sign * 3.55, 2.38, 0.18, 2.35, 3.7, 'window')
+        for (const edge of [-1, 1]) {
+          const x = sign * 3.55 + edge * 1.31
+          for (let j = 0; j < 4; j++) tube(walls[0], x + j * 0.082, 2.4, 0.23, 0.081, 4.32, wine)
+          box(walls[0], x + 0.12, 1.32, 0.25, 0.43, 0.13, 0.18, gold)
+        }
+      }
+      plaque(walls[0], 0, 4.58, 0.22, 'Hideaway Hotel', 3.55)
+      rug(p, 0, 0, 4.4, d - 0.3)
+      entrance({ ...tools, walls: [walls[2]], unlocked: 0 })
+    }
+    if (r.screen) {
+      const screen = group(p, r.screen.x, 0, r.screen.z)
+      for (let x = -1; x <= 1; x++) {
+        const leaf = group(screen, x * 0.84, 0, 0, x * 0.22)
+        box(leaf, 0, 1.14, 0, 0.83, 2.18, 0.11, walnut)
+        box(leaf, 0, 1.24, 0, 0.74, 1.81, 0.13, mat(0x92482e, 'paper'))
+        for (const h of [0.34, 1.87, 2.13]) box(leaf, 0, h, 0, 0.84, 0.035, 0.16, gold)
+        for (const j of [-1, 1]) box(leaf, j * 0.38, 1.14, 0, 0.05, 2.28, 0.15, wood)
+      }
+    }
+    if (r.safe) {
+      point(p, 0, 2.45, 0, 0x56ffb0, 24, 8)
+      plaque(walls[0], -1.9, 2.55, 0.2, 'Sanctuary', 1.46)
+    }
+    if (type === 'hall' || type === 'gallery') {
+      for (const side of [1, 3])
+        for (const sign of [-1, 1]) {
+          const x = sign * (d / 2 - 1.4)
+          const mount = group(walls[side], x, 2.03, 0.17)
+          box(mount, 0, 0, 0, 0.15, 0.66, 0.11, walnut)
+          tube(mount, 0, 0.04, 0.12, 0.095, 0.37, shine)
+          for (const h of [-0.18, 0.26]) tube(mount, 0, h, 0.12, 0.13, 0.065, gold)
+        }
+    }
+    if (H > 4.5 && type === 'gallery') chandelier(0, 0, 3.65, 1.25)
+    if (type === 'utility') {
+      for (const sign of [-1, 1])
+        for (const j of [0, 1]) {
+          const x = sign * (w / 2 - 0.62 - j * 0.44)
+          tube(p, x, H / 2, -d / 2 + 0.33, 0.118, H, sign > 0 ? 0x815339 : 0x526267)
+          for (const h of [0.6, 1.76, 2.18]) tube(p, x, h, -d / 2 + 0.33, 0.14, 0.09, ink)
+        }
+      for (const x of [-1, 1]) box(p, x, H - 0.12, 0, 0.16, 0.13, 3.9, shine)
     }
   }
   if (id === 'lobby') {

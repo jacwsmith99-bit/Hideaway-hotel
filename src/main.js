@@ -1,6 +1,6 @@
-import { lockStatus } from './entrance.js?v=10'
-import { firstPerson } from './firstperson.js?v=10'
-import { begin } from './walk.js?v=10'
+import { lockStatus } from './entrance.js?v=11'
+import { firstPerson } from './firstperson.js?v=11'
+import { checkIn } from './sections.js?v=11'
 import {
   location as place,
   goal,
@@ -10,20 +10,29 @@ import {
   choices,
   knownPath,
   searched,
-} from './guide.js?v=10'
-import { migrate, items, name, room, door, edge } from './world.js?v=10'
-import { start, command } from './game.js?v=10'
+} from './guide.js?v=11'
+import { migrate, items, name, room, door, edge } from './world.js?v=11'
+import { start, command } from './game.js?v=11'
 
 const $ = (id) => document.getElementById(id)
 const log = $('log'),
   input = $('command')
 const slot = 'hideaway:run:1'
-const liveSlot = 'hideaway:walk:1'
+const liveSlot = 'hideaway:vacancy:1'
 const real = () => $('visual').value === 'walk'
 const saved = () => (real() ? liveSave : game)
 let liveSave = read(liveSlot)
-if (liveSave?.walk) migrate(liveSave)
+if (!liveSave?.sections) liveSave = null
+function record(g) {
+  const key = 'hideaway:best:' + g.difficulty
+  const old = read(key) || { depth: 0, score: 0 }
+  const best = { depth: Math.max(old.depth, g.depth), score: Math.max(old.score, g.score) }
+  write(key, best)
+  return best
+}
 const playLive = firstPerson({
+  again: fresh,
+  record,
   save: (g) => {
     liveSave = g.outcome ? null : g
     write(liveSlot, liveSave)
@@ -118,6 +127,7 @@ function applySettings(s) {
   $('size').value = s.size
   $('type').value = s.type
   $('seed').value = s.seed
+  $('difficulty').value = s.difficulty ?? 1
   document.documentElement.style.setProperty('--size', s.size + 'px')
   document.documentElement.style.setProperty(
     '--reading',
@@ -133,6 +143,7 @@ $('options').onclose = () => {
     size: $('size').value,
     type: $('type').value,
     seed: $('seed').value,
+    difficulty: $('difficulty').value,
   }
   applySettings(options)
   menu()
@@ -142,6 +153,7 @@ function menu() {
   input.blur()
   $('menu').hidden = false
   $('play').hidden = true
+  $('edition').textContent = real() ? 'No Vacancy' : 'Classic'
   $('start').disabled = real() && !paint
   $('continue').disabled = !saved() || !!saved().outcome || $('start').disabled
   refresh()
@@ -175,7 +187,7 @@ function fresh() {
   const seed = $('seed').value
   const n = seed === '' ? crypto.getRandomValues(new Uint32Array(1))[0] % 1000000000 : Number(seed)
   if (real()) {
-    liveSave = begin(n)
+    liveSave = checkIn(n, Number($('difficulty').value))
     write(liveSlot, liveSave)
     return resume()
   }
@@ -243,7 +255,7 @@ if (![1, 2, 3].includes(game?.version) || !game.rooms?.[game.at] || !Array.isArr
 if (game) prepare(migrate(game))
 resize()
 menu()
-import('./view.js?v=10')
+import('./view.js?v=11')
   .then(({ createView }) => {
     paint = createView($('scene'))
     if (!$('menu').hidden) menu()

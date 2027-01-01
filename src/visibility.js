@@ -1,5 +1,5 @@
-import { door } from './world.js?v=10'
-import { threshold, normal, heightAt, stairRun } from './plan.js?v=10'
+import { door } from './world.js?v=11'
+import { threshold, normal, heightAt, stairRun } from './plan.js?v=11'
 
 // Five doorways of look-ahead. Staircases are separate volumes: seeing
 // a stair door down a corridor mustn't load every wing on all seven levels.

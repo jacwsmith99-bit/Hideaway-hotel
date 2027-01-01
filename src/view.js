@@ -1,11 +1,11 @@
-import { cameraFov } from './perception.js?v=10'
-import { neighborhood, sightlines, shaft } from './visibility.js?v=10'
-import { decorate, viewpoints } from './estate.js?v=10'
-import { heightAt, liftX, worldPoint, stairRun } from './plan.js?v=10'
-import { travel, track, motion, viaLift } from './travel.js?v=10'
+import { cameraFov } from './perception.js?v=11'
+import { neighborhood, sightlines, shaft } from './visibility.js?v=11'
+import { decorate, viewpoints } from './estate.js?v=11'
+import { heightAt, liftX, worldPoint, stairRun } from './plan.js?v=11'
+import { travel, track, motion, viaLift } from './travel.js?v=11'
 import * as T from '../vendor/three.module.min.js'
-import { texture } from './textures.js?v=10'
-import { edge, door, room, name } from './world.js?v=10'
+import { texture } from './textures.js?v=11'
+import { edge, door, room, name } from './world.js?v=11'
 
 const pi = Math.PI,
   brass = 0xc7924d,
@@ -84,7 +84,7 @@ export function createView(canvas) {
     const { width: w, length: d, flip, style, portals } = r.layout
     const hall = r.type === 'hall',
       lobby = id === 'lobby',
-      guest = /^\d/.test(id),
+      guest = /^\d/.test(id) || ['double', 'twin'].includes(r.type),
       service = r.type === 'utility'
     const showKeeper =
       active &&
@@ -309,13 +309,34 @@ export function createView(canvas) {
         if (!visible.has(target) && !stair && (!state || state === 'open')) {
           box(frame, 0, 1.18, -0.1, half * 2, 2.4, 0.08, 0x0c0a08)
         }
+        const gate = door(g, id, target)
+        if (gate?.gate && gate.gate > r.section) {
+          const colour = mat(state === 'locked' ? 0xff8c49 : 0x82ffae, '', 1, 1, true)
+          for (const sign of [-1, 1]) {
+            box(frame, sign * 0.69, 1.2, 0.135, 0.055, 2.42, 0.045, brass)
+            box(frame, sign * 0.79, 1.87, 0.16, 0.095, 0.42, 0.08, colour)
+          }
+          if (state === 'locked') {
+            box(frame, 0.24, 1.35, 0.15, 0.43, 0.59, 0.08, dark)
+            for (let i = 0; i < 3; i++)
+              for (let j = 0; j < 3; j++)
+                box(frame, 0.14 + i * 0.1, 1.21 + j * 0.105, 0.21, 0.067, 0.064, 0.046, brass)
+            box(frame, 0.24, 1.54, 0.2, 0.29, 0.06, 0.03, colour)
+          }
+        }
         const number = /^\d/.test(target)
         plaque(
           frame,
           0,
           number && state !== 'open' ? 1.6 : 2.57,
           0.16,
-          number ? target : name(g, target),
+          gate?.staff
+            ? 'Staff only'
+            : gate?.gate
+              ? 'Section ' + String(room(g, target).section).padStart(3, '0')
+              : number
+                ? target
+                : name(g, target),
           number ? 0.54 : 1.23,
         )
       }
@@ -350,7 +371,7 @@ export function createView(canvas) {
         ball(scene, 0, H - 0.22, z, 0.24, 0.14, 0.24, shine)
         if (!service)
           for (const x of [-1, 1])
-            box(scene, x * (w * 0.5 - 0.23), H - 0.065, z, 0.13, 0.18, d, wood)
+            if (z === 0) box(scene, x * (w * 0.5 - 0.23), H - 0.065, z, 0.13, 0.18, d, wood)
       }
     }
     const walls = [0, 1, 2, 3].map(wall)
@@ -453,6 +474,27 @@ export function createView(canvas) {
         label = o.label
       shadow(p, 0, 0, 1.93, 1.4)
       let top = 0.86
+      if (o.role && label !== 'reception desk' && !o.done) {
+        const top = label === 'trunk' ? 0.54 : 0.84
+        if (o.action === 'Answer telephone') {
+          box(p, 0, top + 0.12, 0, 0.53, 0.2, 0.37, 0x151616)
+          tube(p, 0, top + 0.22, 0.05, 0.117, 0.018, brass)
+          box(p, 0, top + 0.32, -0.07, 0.6, 0.093, 0.14, dark)
+          for (const side of [-1, 1]) tube(p, side * 0.24, top + 0.27, -0.07, 0.108, 0.16, dark)
+        } else if (o.note) {
+          box(p, -0.08, top + 0.02, 0.03, 0.44, 0.02, 0.34, mat(0xffe3a8, '', 1, 1, true))
+          for (let j = 0; j < 5; j++)
+            box(p, -0.08, top + 0.034, 0.1 - j * 0.044, 0.31, 0.004, 0.012, dark)
+          box(p, 0.04, top + 0.037, 0.14, 0.075, 0.008, 0.05, 0x8c2e19)
+        } else if (o.action === 'Shut supply valve') {
+          mesh(p, linkRing, 0, top + 0.38, 0, 0.27, 0.27, 0.1, 0xaf3726)
+          tube(p, 0, top + 0.2, 0, 0.042, 0.4, brass)
+        } else if (o.action === 'Restore power') {
+          box(p, 0, top + 0.23, 0, 0.52, 0.46, 0.24, dark)
+          box(p, 0, top + 0.25, 0.15, 0.12, 0.24, 0.09, brass)
+        } else if (o.stash.length) token(p, o.stash[0], 0, top + 0.06, 0.12)
+        ball(p, -0.38, top + 0.08, 0.13, 0.042, 0.042, 0.042, mat(0xffbb44, '', 1, 1, true))
+      }
       if (label === 'reception desk') {
         box(p, 0, 0.48, 0, 5, 0.96, 1, wood)
         box(p, 0, 0.96, 0, 5.14, 0.1, 1.16, dark)
@@ -795,8 +837,8 @@ export function createView(canvas) {
     if (hall) {
       for (const z of [-5.8, -2.25, 2.25, 5.8]) {
         for (const side of [-1, 1]) {
-          box(scene, side * 1.63, 1.53, z, 0.22, H, 0.2, wood)
-          box(scene, side * 1.63, 1.08, z, 0.28, 0.075, 0.26, brass)
+          box(scene, side * (w / 2 - 0.16), 1.53, z, 0.22, H, 0.2, wood)
+          box(scene, side * (w / 2 - 0.16), 1.08, z, 0.28, 0.075, 0.26, brass)
         }
         box(scene, 0, H - 0.14, z, w, 0.26, 0.21, wood)
       }
@@ -1152,7 +1194,7 @@ export function createView(canvas) {
         a.incident,
         a.loose,
         a.links.map((to) => g.field.blocked[edge(x, to)]),
-        a.objects.map((o) => [o.open, o.stash]),
+        a.objects.map((o) => [o.open, o.stash, o.done]),
         a.links.map((to) => {
           const d = door(g, x, to)
           if (d?.state === 'open' && !owners.has(d)) owners.set(d, x)
@@ -1358,7 +1400,7 @@ export function createView(canvas) {
         // Time and sensing still run while the player stands still. Leave the
         // last frame on screen until something visible actually moves.
         const b = g.keeper.body
-        actor.visible = visible.has(g.keeper.at) || visible.has(g.keeper.to)
+        actor.visible = !g.keeper.transit && (visible.has(g.keeper.at) || visible.has(g.keeper.to))
         const signature = [
           p.x,
           p.y,
@@ -1401,7 +1443,7 @@ export function createView(canvas) {
         lens.position.set(p.cover?.x ?? p.x, p.y + h, p.cover?.z ?? p.z)
         lens.rotation.set(p.pitch, p.yaw, 0, 'YXZ')
         const drawn = display.update()
-        actor.visible = drawn.has(g.keeper.at) || drawn.has(g.keeper.to)
+        actor.visible = !g.keeper.transit && (drawn.has(g.keeper.at) || drawn.has(g.keeper.to))
         // Interpolate exposure across a doorway rather than changing it at the seam.
         let weight = 1,
           total = ambientLevel(r),
