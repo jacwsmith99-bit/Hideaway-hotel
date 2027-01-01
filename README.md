@@ -23,6 +23,17 @@ Press **Start**. Type a command and press Return. The camera follows your comman
 - `help`, `inventory`, `notes`, `status`, `seed` and directions cost no time. Commas and “then” chain commands. A warning can cut a sequence short.
 - Type `menu` or press Escape to return to the title. Continue restores one run in the same browser and origin, including the last 300 transcript entries. Death and escape clear the slot. Earlier runs keep your progress and adopt the connected floor plan. Type `look` after loading to see current exits. Directions in older transcript entries may be out of date.
 
+## Following leads
+
+Read the register and take the master key. The brass line shows the current objective. Tap it for directions, then use the suggested commands or open **Actions** to choose any exit. Visiting the night manager in Room 204 is optional. The shift book in the bedside drawer gives you a lead and names the staff who kept the other receipts.
+
+Open **Notebook** and tap a lead to follow it, or type `track fuse`. Staff assignments and item locations vary by seed. Other receipts can turn up in service rooms, on a radio or in the office safe. You can pick up any escape item as soon as you find it. Spare supplies go straight into your pockets when you search a container.
+
+- Use `walk to lobby` or choose a familiar destination in **Actions**. Every step costs time and warnings interrupt travel. A directory at the stairs helps you find shortcuts.
+- Check a corner with `mirror west`. Try `set alarm`, `throw bottle toward west`, `push cart`, `wedge door` or `clear` followed by the exit name. A barricade buys a little time. The keeper can move it, close doors, restore lights or put a dropped item away in the same room.
+- Use `toggle breaker` at the stairs to cut or restore a floor’s lighting. The security circuit in the basement feeds the office monitors. Check the office appointment book for a safe combination. Type `open safe` followed by four digits or enter them in **Actions**.
+- `use bandage` heals one injury. Painkillers temporarily remove the movement penalty. Batteries add three minutes of flashlight time. You can still use the flashlight at the gate when the regular charge runs out.
+
 ## The hotel
 
 The basement, reception floor, grounds, four guest floors and attic share one 3D layout. The hotel has 232 locations including 128 guest rooms. Two switchback stairwells link all seven levels. An enclosed service lift runs between the basement and fifth floor. Guest room placements, contents and leads vary by seed.
@@ -36,6 +47,7 @@ Run `node --test` with Node.js 20 or newer. No dependency install is required.
 - `src/world.js` generates seeded rooms and clues, calculates routes and upgrades existing saves.
 - `src/plan.js` positions the rooms, derives matching doorways from shared walls and connects the stairs and lift.
 - `src/travel.js` plots routes around furniture and samples camera position, heading and elevator travel over time.
+- `src/guide.js` builds the shift book, notebook, supply interactions and suggested actions.
 - `src/keeper.js` handles sound, sight, memory, movement and encounters.
 - `src/game.js` interprets commands, resolves actions and records camera intent. Use `start(seed)` and `command(game, text)` without a browser.
 - `src/view.js` builds nearby sections of the hotel, batches repeated geometry and renders at 480 × 270 during motion and view changes. `src/textures.js` paints surfaces from a separate deterministic stream. Rendering never consumes simulation randomness.

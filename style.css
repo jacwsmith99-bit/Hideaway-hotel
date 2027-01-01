@@ -361,3 +361,150 @@ dialog button {
     max-height: 100%;
   }
 }
+
+/* A quiet strip below the scene, with room for the iOS keyboard. */
+#strip,
+#row,
+#quick,
+#sheet header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#strip,
+#sheet header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--rule);
+}
+#strip,
+#guide {
+  flex: none;
+}
+#strip,
+#trail,
+#pages h3 {
+  color: var(--brass);
+  font: 12px/1.35 var(--mono);
+  letter-spacing: 0.025em;
+}
+#strip button,
+#guide button {
+  min-height: 40px;
+  padding: 4px 7px;
+  font-size: 14px;
+}
+#place {
+  overflow-wrap: anywhere;
+}
+#book {
+  white-space: nowrap;
+  color: var(--sage);
+}
+#strip + #log {
+  padding: 12px 2px;
+}
+#trail {
+  display: block;
+  text-align: left;
+  width: 100%;
+  border-top: 1px solid var(--rule);
+}
+#trail:disabled {
+  opacity: 1;
+  color: #efa486;
+}
+#row {
+  padding-bottom: 8px;
+}
+#quick {
+  flex: 1;
+  min-width: 0;
+}
+#row button {
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  line-height: 1.15;
+}
+#quick button {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#quick button:first-child {
+  background: #c8ae7e19;
+  border-color: #c8ae7e80;
+  color: #efd6a2;
+}
+#more {
+  color: var(--sage);
+}
+#sheet {
+  padding: 0 18px 18px;
+  max-height: 80dvh;
+  overscroll-behavior: contain;
+}
+#sheet header {
+  position: sticky;
+  top: 0;
+  background: #181e19;
+  padding: 4px 0;
+}
+#sheet h2 {
+  margin: 0;
+}
+#sheet button {
+  font: 16px/1.35 var(--reading, var(--font));
+  text-transform: none;
+  letter-spacing: 0;
+  text-align: left;
+  padding: 10px 2px;
+  color: var(--sage);
+}
+#dismiss {
+  border: 0;
+}
+#pages h3 {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  margin: 22px 0 10px;
+}
+#pages button {
+  width: 100%;
+}
+#pages p {
+  white-space: pre-line;
+  margin: 7px 0;
+  font-size: var(--size);
+}
+@media (max-height: 540px) and (min-aspect-ratio: 3/2) {
+  #play:has(#frame:not([hidden])) {
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  #play #frame {
+    grid-row: 1/5;
+  }
+}
+@media (max-height: 600px) {
+  #play #frame {
+    max-height: 25vh;
+    max-height: calc(var(--height, 100dvh) * 0.25);
+  }
+  #strip button,
+  #guide button {
+    min-height: 34px;
+  }
+  #command {
+    height: 42px;
+  }
+  #row {
+    padding-bottom: 3px;
+  }
+}
+#pages form {
+  display: flex;
+  align-items: center;
+  margin: 10px 0;
+}
+#pages form button {
+  width: auto;
+}

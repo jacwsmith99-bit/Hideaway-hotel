@@ -42,7 +42,7 @@ test('500 seeds have reachable objectives, consistent doors and leads', () => {
     )
     for (const [item, id] of Object.entries(g.hint)) {
       assert.ok(room(g, id).objects.some((o) => o.stash.includes(item)))
-      assert.ok(room(g).objects[0].note.includes(item + ' — ' + name(g, id)))
+      assert.ok(room(g, g.field.jobs[item].id).objects[0].note.includes(item + ' — ' + name(g, id)))
     }
   }
 })

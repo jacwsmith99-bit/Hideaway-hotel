@@ -2,7 +2,7 @@ import { rise, liftX, worldPoint } from './plan.js?v=3'
 import { travel, track, motion, viaLift } from './travel.js?v=3'
 import * as T from '../vendor/three.module.min.js'
 import { texture } from './textures.js'
-import { door, room, name } from './world.js?v=3'
+import { edge, door, room, name } from './world.js?v=3'
 
 const pi = Math.PI,
   brass = 0xc7924d,
@@ -211,6 +211,19 @@ export function createView(canvas) {
       for (const [target, [, x]] of holes) {
         const frame = group(q, x)
         const state = door(g, id, target)?.state
+        const barrier = g.field?.blocked[edge(id, target)]
+        if (barrier?.from === id) {
+          if (barrier.kind === 'wedge') box(frame, 0.27, 0.046, 0.19, 0.14, 0.092, 0.37, brass)
+          else {
+            for (const side of [-1, 1]) {
+              tube(frame, side * 0.58, 0.56, 0.55, 0.035, 1, brass)
+              ball(frame, side * 0.58, 0.08, 0.55, 0.075, 0.075, 0.075, dark)
+            }
+            for (const y of [0.23, 0.93]) box(frame, 0, y, 0.55, 1.25, 0.065, 0.65, oak)
+            for (let j = 0; j < 3; j++)
+              box(frame, -0.17, 1.03 + 0.11 * j, 0.55, 0.77, 0.1, 0.52, cream)
+          }
+        }
         const isLift = target === 'lift',
           stair = !isLift && r.floor !== room(g, target).floor
         const half = isLift ? 1 : state ? 0.59 : 0.78
@@ -449,6 +462,18 @@ export function createView(canvas) {
         ball(p, 0, 0.59, open + 0.29, 0.045, 0.036, 0.043, brass)
         if (label === 'bedside drawer') {
           lamp(p, 0.02, 0.84, -0.13)
+          box(p, 0.19, 0.92, 0.15, 0.19, 0.15, 0.09, dark)
+          box(
+            p,
+            0.19,
+            0.93,
+            0.2,
+            0.14,
+            0.06,
+            0.012,
+            mat(g.field?.alarm?.id === id ? 0xff4939 : 0x95704d, '', 1, 1, true),
+          )
+          if (r.incident === 0) point(p, -0.12, 1, 0.24, 0xff5b38, 1.3, 1.2)
           box(p, -0.12, 0.89, 0.14, 0.27, 0.11, 0.18, dark)
           box(p, -0.12, 0.968, 0.14, 0.32, 0.055, 0.082, 0x161410)
         }
@@ -462,7 +487,41 @@ export function createView(canvas) {
         o.stash.forEach((item) => token(p, item, 0, top + 0.02, 0.27))
       }
     }
-    r.objects.forEach(furniture)
+    r.objects.forEach((o) => {
+      if (
+        o.label !== 'trolley' ||
+        !Object.values(g.field?.blocked || {}).some((b) => b.from === id && b.kind === 'cart')
+      )
+        furniture(o)
+    })
+    if (id === 'office') {
+      const desk = walls[0]
+      for (const x of [-0.61, 0.61]) {
+        box(desk, x, 1.69, 1, 1.17, 0.86, 0.58, 0x252522)
+        box(
+          desk,
+          x,
+          1.73,
+          1.3,
+          1,
+          0.66,
+          0.05,
+          g.field?.power && r.lit ? mat(0x769886, '', 1, 1, true) : 0x101613,
+        )
+        ball(desk, x + 0.45, 1.33, 1.3, 0.025, 0.025, 0.025, brass)
+      }
+      box(desk, 0, 0.67, 1, 1.47, 1.28, 0.75, 0x3f4540)
+      box(desk, 0, 0.67, 1.39, 1.3, 1.09, 0.07, dark)
+      const panel = group(desk, -0.65, 0.67, 1.44, g.field?.safe ? -1.32 : 0)
+      box(panel, 0.65, 0, 0, 1.3, 1.09, 0.07, 0x586059)
+      ball(panel, 0.72, 0, 0.08, 0.19, 0.19, 0.09, brass)
+    }
+    if (/^m\d$/.test(id)) {
+      const machine = group(walls[1], -1.9, 0, 0.53)
+      box(machine, 0, 1, 0, 1.2, 2, 0.8, 0x68281d)
+      plaque(machine, 0, 1.65, 0.42, 'Soda', 0.8)
+      box(machine, 0, 0.45, 0.43, 0.8, 0.27, 0.05, dark)
+    }
     r.loose.forEach((item, i) => token(scene, item, i * 0.4 - 0.38, 0.054, 0))
     if (service || r.type === 'attic') {
       for (const a of [-1, 1]) {
@@ -951,11 +1010,16 @@ export function createView(canvas) {
       g.threat,
       g.outcome,
       g.lift.floor,
+      g.field?.blocked,
+      g.field?.power,
+      g.field?.safe,
+      g.field?.alarm?.id,
       [...visible].map((x) => {
         const a = room(g, x)
         return [
           x,
           a.lit,
+          a.incident,
           a.loose,
           a.objects.map((o) => [o.open, o.open && o.stash]),
           a.links.map((j) => door(g, x, j)?.state),

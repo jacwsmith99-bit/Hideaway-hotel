@@ -1,7 +1,21 @@
-import { generate, door, room, name, items, list, route } from './world.js?v=3'
-import { tick, audible, noise, encounter, breakAway } from './keeper.js?v=3'
+import {
+  prepare,
+  discovery,
+  observe,
+  interact,
+  notebook,
+  supplies,
+  fixtures,
+  knownPath,
+  searched,
+  details,
+} from './guide.js?v=5'
+import { edge, generate, door, room, name, items, list, route } from './world.js?v=3'
+import { tick, audible, noise, encounter, breakAway } from './keeper.js?v=5'
 
-const help = `Look left, right, behind or ahead. The service lift runs from the basement and East stairs to each upper service passage. Try “examine desk”, “peek office”, “close eyes” or “route to 312” for directions.
+const help = `Read the register, take the master key and find the night manager’s bedside drawer in Room 204. Type “notebook” for leads, “track fuse” to follow one or “walk to lobby” to retrace familiar paths. Actions lists usable objects. Try “wedge door”, “set alarm”, “mirror west” or “throw bottle toward west”.
+
+Look left, right, behind or ahead. The service lift runs from the basement and East stairs to each upper service passage. Try “examine desk”, “peek office”, “close eyes” or “route to 312” for directions.
 
 Try “look”, “go to office”, “search desk”, “take fuse”, “listen”, “peek”, “hide”, “come out”, “wait 20”, or “run back”. You can use room numbers, too.
 
@@ -40,6 +54,7 @@ function describe(g, full = false) {
     if (last?.doors[id] && last.doors[id] !== state)
       diff.push('The door to ' + name(g, id) + ' is ' + state + ' now.')
   }
+  observe(g, diff)
   g.seen[g.at] = {
     lit: r.lit,
     doors: Object.fromEntries(r.links.map((id) => [id, door(g, g.at, id)?.state])),
@@ -53,6 +68,15 @@ function describe(g, full = false) {
     ...diff,
     (!last || full) &&
       'You see a ' + list(r.objects.map((o) => o.label + (o.open ? ' (open)' : ''))) + '. ' + cover,
+    r.broken && 'The telephone cord is cut.',
+    r.incident != null &&
+      [
+        'The phone is ringing.',
+        'A television hisses.',
+        'Water runs in the bathroom.',
+        'A folded slip protrudes from under the door.',
+      ][r.incident],
+    (!last || full) && fixtures(g).length && 'Try “' + fixtures(g).slice(0, 3).join('”, “') + '”.',
     loose(g).length && 'Within reach — ' + list(loose(g)) + '.',
     exits(g),
   ])
@@ -63,26 +87,27 @@ function record(g, kind, text) {
 }
 export function start(seed) {
   const g = generate(seed)
+  prepare(g, true)
   describe(g)
   record(
     g,
     'story',
-    'You’re behind the reception desk. Rain ticks against the glass of the locked front entrance.\n\nA brass bell sits beside the register. The master key is still in your pocket.',
+    'The front doors are chained from outside. Behind reception, a phone sits beside an open register and a rack of keys.\n\n“After midnight, contact the night manager in Room 204.”',
   )
-  record(g, 'aside', 'Find the six key items. Escape.')
-  record(g, 'story', exits(g))
+  record(g, 'aside', 'Read the register. Find six items and escape through the side gate.')
   return g
 }
 function info(g, c) {
   if (/^help|commands/.test(c)) return help
   if (c === 'seed') return 'Hotel ' + g.seed + '.'
-  if (/notes/.test(c)) return g.notes.join('\n\n') || 'You haven’t read anything yet.'
+  if (/notes/.test(c)) return notebook(g)
   if (/recall|memory|map/.test(c))
     return Object.keys(g.seen)
       .map(
         (id) =>
           name(g, id) +
           ' — ' +
+          (searched(g, id) ? 'searched · ' : '') +
           room(g, id)
             .links.map((x) => name(g, x))
             .join(', '),
@@ -103,12 +128,13 @@ function info(g, c) {
     ])
   if (/exits|where/.test(c)) return name(g, g.at) + '. ' + exits(g)
   return (
-    'Master key' +
+    (g.field.key ? 'Master key' : 'Empty key ring') +
     (g.bag.length ? ', ' + list(g.bag) : '') +
     '. ' +
     g.bag.length +
     ' of 6.' +
-    (g.light ? ' The flashlight is on.' : '')
+    (g.light ? ' The flashlight is on.' : '') +
+    supplies(g)
   )
 }
 
@@ -182,6 +208,7 @@ function discover(g, o) {
   if (o.note && !g.notes.includes(o.note)) g.notes.push(o.note)
   return line([
     o.note,
+    discovery(g, o),
     o.stash.length && 'You find the ' + list(o.stash) + ' in the ' + o.label + '.',
   ])
 }
@@ -231,6 +258,19 @@ function finish(g) {
 function action(g, c) {
   const r = room(g)
   const act = (seconds, volume, apply, extra = {}) => ({ seconds, volume, apply, ...extra })
+  if (c === 'notebook') return { free: true, text: notebook(g) }
+  if (c === 'actions')
+    return {
+      free: true,
+      text: [...fixtures(g), ...objects(g).map((o) => 'search ' + o.label), exits(g)].join(' · '),
+    }
+  if (c.startsWith('track ')) {
+    const item = Object.keys(items).find((x) => matches(x, c.slice(6)))
+    if (!item || !g.field.leads[item] || g.bag.includes(item))
+      return 'Choose an open lead from your notebook.'
+    g.field.track = item
+    return { free: true, text: 'Following ' + item + ' — ' + details(g, item) + '.' }
+  }
   if (/^(route|directions|path|how do i get) (to )?/.test(c)) {
     const q = c.replace(/^(route|directions|path|how do i get) (to )?/, '')
     const ids = Object.keys(g.rooms)
@@ -248,6 +288,31 @@ function action(g, c) {
     return {
       free: true,
       text: steps.length ? 'Hotel directory — ' + steps.join(' → ') : 'You’re here.',
+    }
+  }
+  if (c.startsWith('walk to ') && !g.hiding && !g.threat) {
+    const q = c.slice(8),
+      id = Object.keys(g.seen).find((x) => x === q || clean(name(g, x)) === q)
+    if (!id && destination(g, q)) return action(g, 'go to ' + q)
+    const path = id && knownPath(g, id)
+    if (!path) return 'Automatic walking needs a familiar path. Try “route to ' + q + '”.'
+    if (!path.length) return 'You’re here.'
+    const next = path[0],
+      step = action(g, 'go to ' + next)
+    if (!step.move) return step
+    const memory = g.seen[next],
+      trace = room(g, next).trace
+    if (door(g, g.at, next)?.state !== g.seen[g.at].doors[next])
+      return 'The door has changed. Check it before continuing.'
+    return {
+      ...step,
+      repeat: path.length > 1,
+      stopIf: () =>
+        trace ||
+        !room(g).lit ||
+        memory.lit !== room(g).lit ||
+        room(g).links.some((x) => door(g, g.at, x)?.state !== memory.doors[x]) ||
+        room(g).incident != null,
     }
   }
   if (/^(open|close) eyes$/.test(c))
@@ -336,6 +401,8 @@ function action(g, c) {
       return describe(g, true)
     })
   if (g.hiding) return 'You’re still hidden. You can peek, listen, wait or come out.'
+  const special = interact(g, c, act, destination, discover)
+  if (special) return special
   if (/^(?:(?:ride|take|use|call|enter) )?(?:service )?(?:elevator|lift)\b/.test(c)) {
     if (!g.lift?.stops.includes(g.at))
       return 'The service lift stops at the basement, East stairs and each upper service passage.'
@@ -399,6 +466,9 @@ function action(g, c) {
   ) {
     const torch = c.includes('flashlight')
     if (torch && !g.bag.includes('flashlight')) return 'You don’t have a flashlight.'
+    if (torch && !g.field.charge) return 'Fit fresh batteries. The gate has its own reserve.'
+    if (!torch && g.field.outages[r.floor])
+      return 'The floor breaker is off. Use “toggle breaker” at the stairs.'
     if (!torch && r.type === 'outside') return 'There’s no switch here.'
     return act(2, 0, () => {
       const on = /\bon\b/.test(c) || (!/\boff\b/.test(c) && !(torch ? g.light : r.lit))
@@ -456,6 +526,7 @@ function action(g, c) {
     return act(2, 1, () => {
       g.bag.splice(g.bag.indexOf(id), 1)
       r.loose.push(id)
+      g.field.leads[id] = { id: g.at, dropped: true }
       if (id === 'flashlight') g.light = false
       return 'You leave the ' + id + ' in ' + r.name + '.'
     })
@@ -529,6 +600,7 @@ function action(g, c) {
         unlock: 'closed',
       }[verb]
       if (verb === 'unlock' && d.state !== 'locked') return 'Already unlocked.'
+      if (g.field.blocked[edge(g.at, id)]) return 'Clear the obstruction first.'
       if (state === d.state) return 'Already ' + state + '.'
       return act(d.state === 'locked' ? 3 : 2, 1, () => {
         g.view = { turn: r.layout.portals[id][0], door: id }
@@ -569,25 +641,40 @@ function action(g, c) {
   let id = flee ? destination(g, 'back') || r.links[0] : destination(g, q)
   if (!id && /^(upstairs|downstairs|up|down)$/.test(q) && g.at === 'lobby')
     id = q.startsWith('up') ? 'west' : 'east'
+  if (!id) {
+    const far = q.replace(/^to /, '')
+    const target = Object.keys(g.rooms).find((x) => clean(name(g, x)) === far || x === far)
+    if (target) return action(g, 'route to ' + target)
+  }
   if (!id) return 'Try a nearby place by name, or type help. ' + exits(g)
   const d = door(g, g.at, id)
+  if (g.field.blocked[edge(g.at, id)] && !(g.threat && pace === 'run'))
+    return 'Blocked. Try “clear ' + name(g, id) + '”.'
   const stairs = r.floor !== room(g, id).floor
   const fast = pace === 'run' && g.fatigue < 3
   const seconds =
     (fast ? 3 : pace === 'quiet' ? 11 : 7) +
     (stairs ? 6 : 0) +
-    g.injury +
+    (g.field.relief > g.time ? 0 : g.injury) +
     (d?.state === 'locked' ? 3 : 0)
   return act(
     seconds,
     fast ? 4 : pace === 'quiet' ? 0 : 2,
     () => {
       const text = []
+      if (g.field.blocked[edge(g.at, id)]) {
+        delete g.field.blocked[edge(g.at, id)]
+        text.push('You kick the obstruction aside.')
+      }
       if (pace === 'run' && !fast) text.push('Short of breath, you slow to a walk.')
       if (d) {
         if (d.state === 'locked') text.push('The master key turns.')
         d.state = 'open'
         rememberDoor(g, id)
+      }
+      if (!g.field.key && g.at === 'lobby') {
+        g.field.key = true
+        text.push('You grab the master key on your way out.')
       }
       g.previous = g.at
       g.at = id
@@ -653,6 +740,7 @@ function run(g, c) {
 
 export function command(g, input, onStep) {
   if (g.outcome || !input.trim()) return
+  prepare(g)
   record(g, 'command', input.trim())
   const commands = input
     .toLowerCase()

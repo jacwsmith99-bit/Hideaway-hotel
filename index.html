@@ -8,8 +8,8 @@
     />
     <meta name="theme-color" content="#101311" />
     <title>Hideaway Hotel</title>
-    <link rel="stylesheet" href="style.css" />
-    <script type="module" src="src/main.js?v=4"></script>
+    <link rel="stylesheet" href="style.css?v=5" />
+    <script type="module" src="src/main.js?v=5"></script>
   </head>
   <body>
     <main>
@@ -25,7 +25,15 @@
         </div>
       </section>
       <section id="play" aria-label="Hotel" hidden>
+        <div id="strip"><span id="place"></span><button id="book">Notebook</button></div>
         <div id="log" aria-label="Transcript" role="log" aria-live="polite" tabindex="0"></div>
+        <section id="guide" aria-label="Suggested commands">
+          <button id="trail"></button>
+          <div id="row">
+            <div id="quick"></div>
+            <button id="more">Actions</button>
+          </div>
+        </section>
         <form id="prompt">
           <span aria-hidden="true">›</span>
           <input
@@ -44,6 +52,13 @@
       </section>
       <p role="status" id="warning"></p>
     </main>
+    <dialog id="sheet" aria-labelledby="heading">
+      <header>
+        <h2 id="heading"></h2>
+        <button id="dismiss">Done</button>
+      </header>
+      <div id="pages"></div>
+    </dialog>
     <dialog id="options">
       <form method="dialog">
         <h2>Settings</h2>

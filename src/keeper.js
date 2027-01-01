@@ -1,4 +1,4 @@
-import { random, pick, room, name, door, route } from './world.js?v=3'
+import { random, pick, room, name, door, route, edge } from './world.js?v=3'
 
 // Senses are the only way a player position becomes a lead. A ringing
 // extension is as plausible a source as a person actually in that room.
@@ -95,11 +95,42 @@ function distantDoor(g, a, b) {
 function arrive(g) {
   const k = g.keeper,
     d = door(g, k.at, k.to)
+  const f = g.field,
+    key = edge(k.at, k.to),
+    block = f?.blocked[key]
+  if (block) {
+    delete f.blocked[key]
+    const place = room(g, block.from)
+    if (block.kind === 'wedge') {
+      place.objects[0].bonus ||= 'door wedge'
+      place.trace = 'Someone set the wedge neatly on the ' + place.objects[0].label + '.'
+    } else place.trace = 'The trolley has been rolled back against the wall.'
+    k.next = g.time + (block.kind === 'wedge' ? 18 : 12)
+    sound(
+      g,
+      block.from,
+      block.kind === 'wedge' ? 'Something scrapes beneath the door.' : 'A wheel squeaks.',
+      3,
+    )
+    return
+  }
   if (d && d.state !== 'open') {
     d.state = 'open'
     sound(g, k.to, 'A latch gives a small click.', 2)
   } else if (random(g) < 0.27) {
     sound(g, k.to, 'A shoe scuffs the floor.', 1)
+  }
+  const left = room(g, k.at)
+  if (f && k.at !== g.at) {
+    if (!left.lit && !f.outages[left.floor]) left.lit = true
+    if (d && k.to !== g.at && k.mode !== 'commit') d.state = 'closed'
+    if (left.loose.length && left.objects.length) {
+      const obj = left.objects[0]
+      obj.stash.push(...left.loose.splice(0))
+      obj.open = false
+      obj.searched = false
+      left.trace = 'Something you left here is gone. Fresh scratches mark the ' + obj.label + '.'
+    }
   }
   k.last = k.at
   k.at = k.to
@@ -128,6 +159,17 @@ function arrive(g) {
 
 export function tick(g) {
   g.time++
+  const f = g.field
+  if (f?.alarm && g.time >= f.alarm.when) {
+    const { id } = f.alarm
+    delete f.alarm
+    noise(g, id, 7)
+    sound(g, id, 'An alarm clock rattles.', 6)
+  }
+  if (f && g.light && --f.charge <= 0) {
+    g.light = false
+    return 'The flashlight fades. Fit batteries or use the wall switch. The gate reserve is intact.'
+  }
   if (g.bell && g.time === g.bell.when) {
     const id = g.bell.id
     noise(g, id, 6)
