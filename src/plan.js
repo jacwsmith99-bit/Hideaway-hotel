@@ -325,8 +325,16 @@ export function arrange(g) {
     if (/^\d/.test(id)) {
       const flip = L.flip
       r.objects[0].pos = [flip * (r.type === 'twin' ? 1.99 : 1.42), -L.length / 2 + 1, 0]
-      r.objects[1].pos = [-flip * (L.width / 2 - 0.52), -0.65, (flip * Math.PI) / 2]
-      if (r.objects[2]) r.objects[2].pos = [flip * (L.width / 2 - 0.52), 1.5, (-flip * Math.PI) / 2]
+      // Keep the clear width of interconnecting doors on both sides.
+      const along = (sign, preferred) =>
+        [preferred, 1.72, -0.58, 0, 2.3, -1.42].find((z) =>
+          Object.values(L.portals).every(
+            ([side, t]) => side !== (sign > 0 ? 1 : 3) || Math.abs(t * sign - z) > 1.57,
+          ),
+        )
+      r.objects[1].pos = [-flip * (L.width / 2 - 0.52), along(-flip, -0.65), (flip * Math.PI) / 2]
+      if (r.objects[2])
+        r.objects[2].pos = [flip * (L.width / 2 - 0.52), along(flip, 1.5), (-flip * Math.PI) / 2]
     } else if (id === 'lobby') {
       r.objects[0].pos = [0, 6.25, Math.PI]
       r.objects[1].pos = [-11.84, 5.6, Math.PI / 2]

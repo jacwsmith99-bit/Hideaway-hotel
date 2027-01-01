@@ -1,6 +1,6 @@
 # Hideaway Hotel
 
-A single-player horror game played through text commands, with low-resolution first-person views of the hotel. Find six things and get through the side gate alive.
+A real-time first-person survival horror game in a procedurally arranged hotel. Find six items, avoid the groundskeeper and escape through the side gate.
 
 ## Run
 
@@ -12,9 +12,29 @@ python3 -m http.server 8000
 
 Open [localhost:8000](http://localhost:8000/). The root also works as a GitHub Pages source. Use HTTP, since the browser loads ES modules.
 
-## Play
+## Real-time play
 
-Press **Start**. Type a command and press Return. The camera follows your commands. The hotel waits while you read. In Settings, Camera movement defaults to **Smooth**. Choose **Instant** to skip travel animations or **Use device setting** to follow Reduce Motion. Settings lets you choose text size, typeface, hotel seed and **Text only** mode. If WebGL is unavailable, play continues in text.
+Press **Start** to begin behind reception. Look toward the register and interact. The arrow points toward the next doorway or object. Walk around the desk to reach the key rack. The manager’s shift book in Room 204 adds leads to your notebook. Choose one to change the arrow’s destination. You can switch off direction hints in Pause.
+
+| Action | Phone | Keyboard and mouse |
+| --- | --- | --- |
+| Move and look | Left stick and drag the view | WASD and mouse, or arrow keys to turn |
+| Interact | Hand button | E or click with mouse captured |
+| Sprint | Hold running figure | Hold Shift |
+| Crouch | Tap crouching figure | C |
+| Notebook | Book at top right | N or Tab |
+| Flashlight | Notebook after collecting it | F |
+| Pause | Top left | Escape or P |
+
+Open a container, then interact again to collect a visible item. Face a bed, an open empty wardrobe or the stage curtains to hide. Interact again to emerge. Sprinting carries farther than walking. To set a distraction, open the notebook while facing a bedside drawer, the reception desk or an open door with a bottle in your pocket. You can take two wounds. A third ends your run.
+
+The grand staircase reaches the mezzanine. For guest rooms, use the West or East stairs, turn at the landing and walk up the second flight. The lift also serves the basement and guest floors. With all six items, use the side gate beyond the courtyard.
+
+The groundskeeper moves while you stand still. The notebook, lift selection and pause screen stop the clock. Progress saves locally every five seconds during play, on interactions, and when pausing or leaving the page. Death and escape clear the current slot. Real-time and command modes have separate saves. Choose the matching mode in Settings before continuing a previous run.
+
+## Command play
+
+Choose **Commands · 3D** or **Text only** in Settings. Press **Start**. Type a command and press Return. The camera follows your commands. The hotel waits while you read. In Settings, Camera movement defaults to **Smooth**. Choose **Instant** to skip travel animations or **Use device setting** to follow Reduce Motion. Settings lets you choose text size, typeface, hotel seed and **Text only** mode. If WebGL is unavailable, play continues in text.
 
 - Start with `look`, `read register` or `examine desk`. Try `look left`, `look right`, `look behind me` and `look ahead`. Use `look` to reset the view.
 - Use any listed exit name or a nearby room number. `route to 532` or `route to garden shed` gives walking directions from the hotel directory. Follow them one step at a time. `recall` lists places you visited.
@@ -42,12 +62,14 @@ Each guest floor has a distinct footprint and a connecting gallery or salon. Loo
 
 Try `go to mezzanine` from reception. Then use `dining`, `ballroom`, `go to stage` and `go to velvet curtain`. Type `actions` for local viewpoints. The curtain protects against a glance through a doorway. Use `hide` for concealment in the room. The grand staircase leads to the lobby overlook. Take the west or east stairs to reach guest floors.
 
-Type `west`, `up`, `201` and `look behind me` to walk from reception to a guest room and see back through its door. Chained commands play in sequence until interrupted. Movement remains command-driven. The keeper uses the same room connections and door states for navigation and hearing. Animations do not advance his clock. Some scenery is decorative.
+Type `west`, `up`, `201` and `look behind me` to walk from reception to a guest room and see back through its door. Chained commands play in sequence until interrupted. These instructions apply to command mode. The keeper uses the same room connections and door states for navigation and hearing. Animations do not advance his clock. Some scenery is decorative.
 
 ## Development
 
 Run `node --test` with Node.js 20 or newer. No dependency install is required.
 
+- `src/walk.js` handles continuous movement, collisions, interactions, stair and lift travel and the keeper’s physical path and perception.
+- `src/firstperson.js` handles controls, the live clock, HUD, notebook, pause and synthesized effects.
 - `src/world.js` generates seeded rooms and clues, calculates routes and upgrades existing saves.
 - `src/plan.js` positions the rooms, derives matching doorways from shared walls and connects the stairs and lift.
 - `src/travel.js` plots routes around furniture and samples camera position, heading and elevator travel over time.
@@ -55,7 +77,7 @@ Run `node --test` with Node.js 20 or newer. No dependency install is required.
 - `src/keeper.js` handles sound, sight, memory, movement and encounters.
 - `src/game.js` interprets commands, resolves actions and records camera intent. Use `start(seed)` and `command(game, text)` without a browser.
 - `src/estate.js` furnishes the public rooms and defines their walkable viewpoints.
-- `src/view.js` builds nearby sections of the hotel, batches repeated geometry and renders at 480 × 270 during motion and view changes. `src/textures.js` paints surfaces from a separate deterministic stream. Rendering never consumes simulation randomness.
+- `src/view.js` builds nearby sections of the hotel, batches repeated geometry and renders to the screen aspect ratio during live play or 480 × 270 in command mode. `src/textures.js` paints surfaces from a separate deterministic stream. Rendering never consumes simulation randomness.
 - `src/main.js` connects the transcript, preferences, renderer and local save slot.
 - `vendor/three.module.min.js` is the unmodified module build from Three.js 0.160.1, distributed under the MIT license in [THREE-LICENSE.txt](vendor/THREE-LICENSE.txt).
 

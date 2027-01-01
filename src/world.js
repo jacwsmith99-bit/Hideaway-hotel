@@ -1,4 +1,4 @@
-import { arrange } from './plan.js?v=6'
+import { arrange } from './plan.js?v=7'
 // All mutable state, including the random stream, lives in the save.
 export function random(g) {
   g.rng = (Math.imul(1664525, g.rng) + 1013904223) >>> 0

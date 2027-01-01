@@ -1,3 +1,5 @@
+import { firstPerson } from './firstperson.js?v=7'
+import { begin } from './walk.js?v=7'
 import {
   location as place,
   goal,
@@ -7,14 +9,26 @@ import {
   choices,
   knownPath,
   searched,
-} from './guide.js?v=6'
-import { migrate, items, name, room, door, edge } from './world.js?v=6'
-import { start, command } from './game.js?v=6'
+} from './guide.js?v=7'
+import { migrate, items, name, room, door, edge } from './world.js?v=7'
+import { start, command } from './game.js?v=7'
 
 const $ = (id) => document.getElementById(id)
 const log = $('log'),
   input = $('command')
 const slot = 'hideaway:run:1'
+const liveSlot = 'hideaway:walk:1'
+const real = () => $('visual').value === 'walk'
+const saved = () => (real() ? liveSave : game)
+let liveSave = read(liveSlot)
+const playLive = firstPerson({
+  save: (g) => {
+    liveSave = g.outcome ? null : g
+    write(liveSlot, liveSave)
+  },
+  exit: () => menu(),
+  paint: (g) => paint.live(g),
+})
 let game,
   history = [],
   cursor = 0
@@ -97,7 +111,7 @@ function write(key, value) {
   }
 }
 function applySettings(s) {
-  $('visual').value = s.visual || '3d'
+  $('visual').value = s.visual === 'text' ? 'text' : s.visual === 'commands' ? 'commands' : 'walk'
   $('motion').value = s.motion || 'smooth'
   $('size').value = s.size
   $('type').value = s.type
@@ -119,14 +133,15 @@ $('options').onclose = () => {
     seed: $('seed').value,
   }
   applySettings(options)
-  refresh()
+  menu()
   write('hideaway:settings', options)
 }
 function menu() {
   input.blur()
   $('menu').hidden = false
   $('play').hidden = true
-  $('continue').disabled = !game || !!game.outcome
+  $('start').disabled = real() && !paint
+  $('continue').disabled = !saved() || !!saved().outcome || $('start').disabled
   refresh()
 }
 function render(entries, reset = false) {
@@ -145,6 +160,7 @@ function render(entries, reset = false) {
 }
 function resume() {
   $('menu').hidden = true
+  if (real()) return playLive(liveSave)
   $('play').hidden = false
   input.value = ''
   log.replaceChildren()
@@ -155,14 +171,18 @@ function resume() {
 }
 function fresh() {
   const seed = $('seed').value
-  game = start(
-    seed === '' ? crypto.getRandomValues(new Uint32Array(1))[0] % 1000000000 : Number(seed),
-  )
+  const n = seed === '' ? crypto.getRandomValues(new Uint32Array(1))[0] % 1000000000 : Number(seed)
+  if (real()) {
+    liveSave = begin(n)
+    write(liveSlot, liveSave)
+    return resume()
+  }
+  game = start(n)
   write(slot, game)
   resume()
 }
 $('start').onclick = () => {
-  if (game && !game.outcome) {
+  if (saved() && !saved().outcome) {
     $('replace').returnValue = ''
     $('replace').showModal()
   } else fresh()
@@ -221,13 +241,21 @@ if (![1, 2, 3].includes(game?.version) || !game.rooms?.[game.at] || !Array.isArr
 if (game) prepare(migrate(game))
 resize()
 menu()
-import('./view.js?v=6')
+import('./view.js?v=7')
   .then(({ createView }) => {
     paint = createView($('scene'))
-    refresh()
+    if (!$('menu').hidden) menu()
+    else refresh()
+    if (!paint) throw Error('Renderer unavailable')
     log.scrollTop = log.scrollHeight
   })
-  .catch((e) => console.warn('Text-only mode', e))
+  .catch((e) => {
+    console.warn('Text-only mode', e)
+    $('visual').value = 'text'
+    $('visual').options[0].disabled = true
+    $('warning').textContent = '3D unavailable. Text commands are available.'
+    if (!$('menu').hidden) menu()
+  })
 $('scene').addEventListener('webglcontextlost', (e) => {
   e.preventDefault()
   frame.hidden = true

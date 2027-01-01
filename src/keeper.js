@@ -1,8 +1,8 @@
-import { crossingTime, random, pick, room, name, door, route, edge } from './world.js?v=6'
+import { crossingTime, random, pick, room, name, door, route, edge } from './world.js?v=7'
 
 // Senses are the only way a player position becomes a lead. A ringing
 // extension is as plausible a source as a person actually in that room.
-function evidence(g, id, source) {
+export function evidence(g, id, source) {
   const k = g.keeper
   if (k.lead?.id !== id) k.until = 0
   k.lead = { id, source, time: g.time }
@@ -193,7 +193,7 @@ export function tick(g) {
     )
   }
   const k = g.keeper
-  if (g.time < k.next || g.threat) return
+  if (g.walk || g.time < k.next || g.threat) return
   if (k.to) return arrive(g)
   plan(g)
 }

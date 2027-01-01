@@ -1,6 +1,6 @@
-import { viewpoints } from './estate.js?v=6'
-import { room, name, items, door, route, list, random, edge } from './world.js?v=6'
-import { noise, sound } from './keeper.js?v=6'
+import { viewpoints } from './estate.js?v=7'
+import { room, name, items, door, route, list, random, edge } from './world.js?v=7'
+import { noise, sound } from './keeper.js?v=7'
 
 const needs = Object.keys(items)
 const jobs = ['porter', 'electrician', 'cashier', 'mechanic', 'watchman', 'locksmith']

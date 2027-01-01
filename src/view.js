@@ -1,9 +1,9 @@
-import { decorate, viewpoints } from './estate.js?v=6'
-import { heightAt, liftX, worldPoint } from './plan.js?v=6'
-import { travel, track, motion, viaLift } from './travel.js?v=6'
+import { decorate, viewpoints } from './estate.js?v=7'
+import { heightAt, liftX, worldPoint } from './plan.js?v=7'
+import { travel, track, motion, viaLift } from './travel.js?v=7'
 import * as T from '../vendor/three.module.min.js'
-import { texture } from './textures.js?v=6'
-import { edge, door, room, name } from './world.js?v=6'
+import { texture } from './textures.js?v=7'
+import { edge, door, room, name } from './world.js?v=7'
 
 const pi = Math.PI,
   brass = 0xc7924d,
@@ -41,6 +41,27 @@ export function createView(canvas) {
   const building = new T.Scene()
   const lens = new T.PerspectiveCamera(63, 16 / 9, 0.035, 52)
   const temporary = []
+  let actor,
+    liveFrame,
+    liveGame,
+    revision,
+    limbs = [],
+    dynamics = []
+  function viewport(live) {
+    const aspect = live ? canvas.clientWidth / Math.max(1, canvas.clientHeight) : 16 / 9
+    const height = live ? Math.min(620, Math.max(290, Math.round(420 / Math.sqrt(aspect)))) : 270
+    const width = Math.round(height * aspect)
+    if (canvas.width === width && canvas.height === height && lens.aspect === aspect) return
+    renderer.setSize(width, height, false)
+    lens.aspect = aspect
+    lens.fov = live ? Math.min(93, Math.max(66, 80 / Math.sqrt(aspect))) : 63
+    lens.updateProjectionMatrix()
+    return true
+  }
+  // Moving pieces are detached in world space before the static batches are built.
+  function movable(node, update) {
+    dynamics.push({ node, update })
+  }
   function build(g, id, active, visible, ride, title = false) {
     const v = active && !title ? g.view : { turn: 0 }
     const preview = v.peek && !g.threat
@@ -247,19 +268,31 @@ export function createView(canvas) {
           continue
         }
         if (
-          state &&
-          state !== 'open' &&
+          ((state && state !== 'open') || (g.walk && active && state === 'open')) &&
+          !(g.walk && !active && target === g.at) &&
           !(active && preview === target) &&
           !(g.view.peek === id && g.at === target)
         ) {
-          box(frame, 0, 1.15, 0, 1.1, 2.3, 0.1, wood)
+          const hinge = group(frame, -0.55)
+          const leaf = group(hinge, 0.55)
+          if (g.walk && active) {
+            const swing = g.walk.swing
+            const angle = state === 'open' ? 1.54 : 0
+            if (swing?.id === target && swing.from === id && g.walk.clock - swing.time < 0.38) {
+              movable(hinge, (t, base) => {
+                hinge.rotation.y =
+                  base + (angle + (1.54 - 2 * angle) * Math.max(0, 1 - (t - swing.time) / 0.38))
+              })
+            } else hinge.rotation.y = angle
+          }
+          box(leaf, 0, 1.15, 0, 1.1, 2.3, 0.1, wood)
           for (const a of [-1, 1])
             for (const y of [0.55, 1.68]) {
-              box(frame, a * 0.245, y, 0.055, 0.42, 0.94, 0.04, dark)
-              box(frame, a * 0.245, y, 0.083, 0.35, 0.87, 0.035, wood)
+              box(leaf, a * 0.245, y, 0.055, 0.42, 0.94, 0.04, dark)
+              box(leaf, a * 0.245, y, 0.083, 0.35, 0.87, 0.035, wood)
             }
-          ball(frame, 0.41, 1, 0.16, 0.062, 0.062, 0.068, brass)
-          if (state === 'locked') box(frame, 0.41, 0.88, 0.12, 0.045, 0.08, 0.015, brass)
+          ball(leaf, 0.41, 1, 0.16, 0.062, 0.062, 0.068, brass)
+          if (state === 'locked') box(leaf, 0.41, 0.88, 0.12, 0.045, 0.08, 0.015, brass)
         } else if (!visible.has(target) && !stair && !outside) {
           box(frame, 0, 1.18, -0.1, half * 2, 2.4, 0.08, 0x0c0a08)
         }
@@ -467,9 +500,26 @@ export function createView(canvas) {
             box(p, a * (size / 2 - 0.07), 0.4, b * 0.22, 0.08, 0.8, 0.08, oak)
         box(p, 0, 0.79, 0, size, 0.085, 0.61, wood, true)
         const open = o.open ? 0.36 : 0
-        box(p, 0, 0.578, open, size - 0.09, 0.21, 0.52, wood)
-        box(p, 0, 0.68, open, size - 0.16, 0.01, 0.43, dark)
-        ball(p, 0, 0.59, open + 0.29, 0.045, 0.036, 0.043, brass)
+        const slide = group(p)
+        const pull = g.walk?.pull
+        if (
+          active &&
+          pull?.id === id &&
+          pull.index === r.objects.indexOf(o) &&
+          g.walk.clock - pull.time < 0.29
+        ) {
+          movable(slide, (t, base, origin, axis) =>
+            slide.position
+              .copy(origin)
+              .addScaledVector(
+                axis,
+                (o.open ? -0.36 : 0.36) * Math.max(0, 1 - (t - pull.time) / 0.29),
+              ),
+          )
+        }
+        box(slide, 0, 0.578, open, size - 0.09, 0.21, 0.52, wood)
+        box(slide, 0, 0.68, open, size - 0.16, 0.01, 0.43, dark)
+        ball(slide, 0, 0.59, open + 0.29, 0.045, 0.036, 0.043, brass)
         if (label === 'bedside drawer') {
           lamp(p, 0.02, 0.84, -0.13)
           box(p, 0.19, 0.92, 0.15, 0.19, 0.15, 0.09, dark)
@@ -839,6 +889,7 @@ export function createView(canvas) {
       camera.rotation.set(-0.08, yaw, 0, 'YXZ')
     }
     if (
+      (g.walk && active) ||
       showKeeper ||
       (!active && !title && g.view.peek === id && g.keeper.at === id && (g.light || r.lit))
     ) {
@@ -858,14 +909,21 @@ export function createView(canvas) {
           .applyAxisAngle(new T.Vector3(0, 1, 0), sides[s])
         p.rotation.y = sides[s] + pi
       }
+      if (g.walk) {
+        scene.remove(p)
+        actor = p
+      }
       const coat = 0x232827,
         skin = 0x85664f
       shadow(p, 0, 0, 1.5, 1)
       for (const a of [-1, 1]) {
-        tube(p, a * 0.125, 0.47, 0, 0.092, 0.9, 0x151818)
-        box(p, a * 0.125, 0.09, 0.05, 0.2, 0.15, 0.34, 0x120e0b)
-        tube(p, a * 0.306, 1.16, 0.035, 0.091, 0.67, coat).rotation.z = a * 0.116
-        ball(p, a * 0.345, 0.77, 0.06, 0.063, 0.13, 0.066, skin)
+        const leg = group(p, a * 0.125, 0.91)
+        const arm = group(p, a * 0.306, 1.44)
+        tube(leg, 0, -0.44, 0, 0.092, 0.9, 0x151818)
+        box(leg, 0, -0.82, 0.05, 0.2, 0.15, 0.34, 0x120e0b)
+        tube(arm, 0, -0.28, 0.035, 0.091, 0.67, coat).rotation.z = a * 0.116
+        ball(arm, a * 0.039, -0.67, 0.06, 0.063, 0.13, 0.066, skin)
+        if (g.walk) limbs.push({ leg, arm, sign: a })
       }
       mesh(p, shade, 0, 1.04, 0, 0.345, 0.92, 0.218, coat)
       ball(p, 0, 1.44, 0, 0.38, 0.18, 0.19, coat)
@@ -879,7 +937,7 @@ export function createView(canvas) {
       tube(p, 0, 1.93, 0.01, 0.177, 0.155, dark)
       box(p, 0, 1.87, 0.125, 0.36, 0.039, 0.27, dark).rotation.x = 0.18
       for (let j = 0; j < 5; j++) ball(p, 0, 1.44 - j * 0.15, 0.175, 0.018, 0.018, 0.018, brass)
-      point(p, 0.58, 1.42, 0.53, 0xe1ae7b, 0.62, 1.9)
+      if (!g.walk) point(p, 0.58, 1.42, 0.53, 0xe1ae7b, 0.62, 1.9)
     }
 
     if (active) {
@@ -1040,12 +1098,19 @@ export function createView(canvas) {
   const angle = (a, b) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)))
   function draw(g, title = false, animated = true, done = () => {}) {
     cancelAnimationFrame(request)
+    const live = !!g.walk && !title
+    liveGame = live ? g : null
+    revision = g.walk?.revision
+    viewport(live)
+    actor = null
+    limbs = []
+    dynamics = []
     const id = title ? 'lobby' : g.at,
       r = room(g, id),
       v = title ? { turn: 0 } : g.view
     const prev = title || !animated ? null : last
     const moving = prev && prev.id !== id
-    const riding = moving && viaLift(g, prev.id, id)
+    const riding = live ? !!g.walk.lift : moving && viaLift(g, prev.id, id)
     const preview = v.peek && !g.threat
     const black =
       !title &&
@@ -1062,10 +1127,16 @@ export function createView(canvas) {
     const visible = new Set([id])
     if (moving) visible.add(prev.id)
     if (preview) visible.add(preview)
+    if (live && riding) visible.add(g.walk.lift.to)
     for (const source of [...visible]) {
       for (const next of room(g, source).links) {
         const d = door(g, source, next)
-        if (!d || d.state === 'open') visible.add(next)
+        if (
+          !d ||
+          d.state === 'open' ||
+          (live && g.walk.swing?.from === source && g.walk.swing.id === next)
+        )
+          visible.add(next)
       }
     }
     const key = JSON.stringify([
@@ -1120,9 +1191,12 @@ export function createView(canvas) {
     const target = build(g, id, true, visible, riding, title)
     const towers = new Set()
     for (const x of visible) {
-      if (x !== id) build(g, x, false, visible, riding && x === prev.id)
+      if (x !== id) build(g, x, false, visible, riding && x === (live ? g.walk.lift.to : prev.id))
       const a = room(g, x)
-      if (a.layout.stair && (x === id || x === prev?.id || x === preview))
+      if (
+        a.layout.stair &&
+        (x === id || x === prev?.id || x === preview || (live && a.layout.stair === r.layout.stair))
+      )
         for (const f of [a.floor - 1, a.floor]) {
           const tag = a.layout.stair + ':' + f
           if (f >= 0 && f < 6 && !towers.has(tag)) {
@@ -1131,7 +1205,19 @@ export function createView(canvas) {
           }
         }
     }
+    for (const part of dynamics) {
+      const m = part.node
+      m.updateWorldMatrix(true, true)
+      m.matrixWorld.decompose(m.position, m.quaternion, m.scale)
+      m.removeFromParent()
+      part.base = new T.Euler().setFromQuaternion(m.quaternion, 'YXZ').y
+      m.rotation.set(0, part.base, 0)
+      part.origin = m.position.clone()
+      part.axis = new T.Vector3(0, 0, 1).applyQuaternion(m.quaternion)
+    }
     const lights = batch()
+    for (const part of dynamics) building.add(part.node)
+    if (actor) building.add(actor)
     const ride = riding ? lift() : null
     building.add(
       new T.HemisphereLight(
@@ -1142,6 +1228,60 @@ export function createView(canvas) {
     )
     const spot = new T.SpotLight(0xfff2d6, g.light ? 22 : 0, 15, 0.48, 0.67, 1.5)
     building.add(spot, spot.target)
+    if (live) {
+      canvas.parentElement.dataset.mask = ''
+      const p = g.walk
+      let previous = ''
+      liveFrame = (resize) => {
+        // Time and sensing still run while the player stands still. Leave the
+        // last frame on screen until something visible actually moves.
+        const b = g.keeper.body
+        actor.visible = visible.has(g.keeper.at) || visible.has(g.keeper.to)
+        const signature = [
+          p.x,
+          p.y,
+          p.z,
+          p.yaw,
+          p.pitch,
+          p.eye,
+          Math.round(p.bob * 1000),
+          g.light,
+          actor.visible && b.x,
+          actor.visible && b.y,
+          actor.visible && b.z,
+          actor.visible && b.yaw,
+          actor.visible && b.path.length,
+        ].join('/')
+        const animating =
+          ride || p.clock - (p.swing?.time ?? -1) < 0.44 || p.clock - (p.pull?.time ?? -1) < 0.33
+        if (!resize && !animating && previous === signature) return
+        previous = animating ? '' : signature
+        if (actor.visible) {
+          actor.position.set(b.x, b.y, b.z)
+          actor.rotation.y = b.yaw + pi
+          for (const { leg, arm, sign } of limbs) {
+            leg.rotation.x = b.path.length ? 0.39 * sign * Math.sin(b.stride) : 0
+            arm.rotation.x = -leg.rotation.x * 0.72
+          }
+        }
+        for (const m of dynamics) m.update(p.clock, m.base, m.origin, m.axis)
+        if (ride) {
+          const t = p.lift.elapsed / p.lift.duration
+          ride(p.y, Math.min(1, Math.max(0, Math.min(t - 0.21, 0.79 - t) * 14)))
+        }
+        const hide = g.hiding
+        canvas.parentElement.dataset.mask = hide === 'bed' ? 'bed' : hide ? 'slit' : ''
+        const h = hide === 'bed' ? 0.19 : hide ? 0.94 : p.eye + p.bob
+        lens.position.set(p.cover?.x ?? p.x, p.y + h, p.cover?.z ?? p.z)
+        lens.rotation.set(p.pitch, p.yaw, 0, 'YXZ')
+        lights()
+        spot.intensity = g.light ? 24 : 0
+        spot.position.copy(lens.position)
+        spot.target.position.copy(lens.position).add(lens.getWorldDirection(new T.Vector3()))
+        renderer.render(building, lens)
+      }
+      return
+    }
     const start = prev || target
     const path = track(travel(g, start.id, id, start.position, target.position))
     const pose = motion(g, start, target)
@@ -1182,6 +1322,10 @@ export function createView(canvas) {
     }
     if (duration) request = requestAnimationFrame(frame)
     else frame(0)
+  }
+  draw.live = (g) => {
+    if (liveGame !== g || revision !== g.walk.revision) draw(g, false, false)
+    liveFrame(viewport(true))
   }
   return draw
 }

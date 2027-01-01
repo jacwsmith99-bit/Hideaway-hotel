@@ -8,8 +8,8 @@
     />
     <meta name="theme-color" content="#101311" />
     <title>Hideaway Hotel</title>
-    <link rel="stylesheet" href="style.css?v=5" />
-    <script type="module" src="src/main.js?v=6"></script>
+    <link rel="stylesheet" href="style.css?v=7" />
+    <script type="module" src="src/main.js?v=7"></script>
   </head>
   <body>
     <main>
@@ -23,6 +23,50 @@
             <button id="settings">Settings</button>
           </nav>
         </div>
+      </section>
+      <section id="walk" aria-label="First person" hidden>
+        <div id="hud">
+          <button id="pause" aria-label="Pause">
+            <svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" /></svg>
+          </button>
+          <div id="location">
+            <small id="level"></small>
+            <div id="area"></div>
+          </div>
+          <button id="journal" aria-label="Notebook">
+            <svg viewBox="0 0 24 24">
+              <path d="M4 18V5q0-2 2-2h13v14H6q-4 0-1 4h14M8 3v14m4-10h4m-4 3h3" /></svg
+            ><span id="count"></span>
+          </button>
+        </div>
+        <div id="compass"><i></i><span></span></div>
+        <div id="aim"></div>
+        <div id="target"></div>
+        <p id="subtitle" role="status"></p>
+        <div id="stick"><i></i></div>
+        <div id="hands">
+          <button id="dash" aria-label="Sprint">
+            <svg viewBox="0 0 24 24">
+              <circle cx="16" cy="4" r="2" />
+              <path d="M4 10l4-4 6 2 3 5 4-1M14 8l-4 7 5 2 1 5M10 15l-4 4H2" />
+            </svg>
+          </button>
+          <button id="duck" aria-label="Crouch">
+            <svg viewBox="0 0 24 24">
+              <circle cx="15" cy="6" r="2" />
+              <path d="M13 10l-5 4 8 2 2 5M8 14l4 6H4m9-10 2 3h5" />
+            </svg>
+          </button>
+          <button id="use" aria-label="Interact">
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M8 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7q0 7-6 7h-2q-3 0-5-3l-4-6q-1-3 2-2z"
+              />
+            </svg>
+          </button>
+        </div>
+        <div id="breath"></div>
+        <div id="instructions"></div>
       </section>
       <section id="play" aria-label="Hotel" hidden>
         <div id="strip"><span id="place"></span><button id="book">Notebook</button></div>
@@ -52,6 +96,13 @@
       </section>
       <p role="status" id="warning"></p>
     </main>
+    <dialog id="pausePanel">
+      <header>
+        <h2 id="pauseTitle"></h2>
+        <button id="back">Resume</button>
+      </header>
+      <div id="content"></div>
+    </dialog>
     <dialog id="sheet" aria-labelledby="heading">
       <header>
         <h2 id="heading"></h2>
@@ -63,13 +114,14 @@
       <form method="dialog">
         <h2>Settings</h2>
         <label
-          >View<select id="visual">
-            <option value="3d">Retro 3D</option>
+          >Play mode<select id="visual">
+            <option value="walk">Real time</option>
+            <option value="commands">Commands · 3D</option>
             <option value="text">Text only</option>
           </select></label
         >
         <label
-          >Camera movement<select id="motion">
+          >Command camera<select id="motion">
             <option value="smooth">Smooth</option>
             <option value="instant">Instant</option>
             <option value="system">Use device setting</option>
@@ -96,7 +148,10 @@
             maxlength="9"
             pattern="[0-9]{0,9}"
         /></label>
-        <p>Type “menu” during a run to return here. “Help” lists commands.</p>
+        <p>
+          Real time and command play have separate saves. Use Pause in real time or type “menu” in
+          command play.
+        </p>
         <button>Done</button>
       </form>
     </dialog>

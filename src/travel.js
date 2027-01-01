@@ -1,4 +1,4 @@
-import { liftX, normal, threshold, worldPoint, stairRun } from './plan.js?v=6'
+import { liftX, normal, threshold, worldPoint, stairRun } from './plan.js?v=7'
 
 const dist = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]))
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t)
@@ -11,7 +11,7 @@ export function approach(r, id, back = 1.22) {
 }
 
 // A visibility graph around solid furniture. Rectangles include shoulder clearance.
-function obstacles(r) {
+export function obstacles(r) {
   const L = r.layout
   const result = []
   const rect = (x, z, a, b) => {
@@ -61,7 +61,7 @@ function obstacles(r) {
   }
   return result
 }
-function clear(a, b, bounds) {
+export function clear(a, b, bounds) {
   return bounds.every((rect) => {
     let lo = 0,
       hi = 1

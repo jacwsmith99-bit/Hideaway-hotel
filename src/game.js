@@ -9,10 +9,10 @@ import {
   knownPath,
   searched,
   details,
-} from './guide.js?v=6'
-import { viewpoints, facing } from './estate.js?v=6'
-import { crossingTime, edge, generate, door, room, name, items, list, route } from './world.js?v=6'
-import { tick, audible, noise, encounter, breakAway } from './keeper.js?v=6'
+} from './guide.js?v=7'
+import { viewpoints, facing } from './estate.js?v=7'
+import { crossingTime, edge, generate, door, room, name, items, list, route } from './world.js?v=7'
+import { tick, audible, noise, encounter, breakAway } from './keeper.js?v=7'
 
 const help = `Read the register, take the master key and find the night manager’s bedside drawer in Room 204. Type “notebook” for leads, “track fuse” to follow one or “walk to lobby” to retrace familiar paths. Actions lists usable objects. Try “wedge door”, “set alarm”, “mirror west” or “throw bottle toward west”.
 
@@ -202,7 +202,7 @@ function rememberDoor(g, id) {
   if (g.seen[g.at]) g.seen[g.at].doors[id] = state
   if (g.seen[id]) g.seen[id].doors[g.at] = state
 }
-function discover(g, o) {
+export function discover(g, o) {
   o.open = true
   o.searched = true
   g.focus = o.label
@@ -228,7 +228,7 @@ function collect(g, id) {
   }
 }
 
-const stages = [
+export const stages = [
   ['gate key', 'The chain slips to the gravel.'],
   ['maintenance tool', 'You ease the cover off the control box.'],
   ['flashlight', 'In the beam you find a burnt socket behind the wiring.'],
