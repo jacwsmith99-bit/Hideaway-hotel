@@ -1,4 +1,4 @@
-import { fittings, roomRole } from './fittings.js?v=13'
+import { fittings, roomRole } from './fittings.js?v=14'
 
 const walnut = 0x542e22,
   gold = 0xbc8e50,

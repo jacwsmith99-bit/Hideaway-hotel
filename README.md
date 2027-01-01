@@ -29,7 +29,7 @@ Choose a seed and difficulty in Settings or press **Start** for a fresh hotel. R
 
 Notes and lock panels leave you exposed. Dismiss them to move, or pause with the notebook and review your copies. Your two most recent sections stay in the notebook. A third wound ends the run. Your deepest section and best score are recorded separately for each difficulty.
 
-Follow the clue, recover parts and operate the amber-lit numbered lock. Green lamps mark a released lock. Some passages lead through adjoining rooms. There is limited backtracking. Once you enter another new wing, the oldest wing seals behind you. Every tenth section is a sanctuary.
+Follow the clue, recover parts and operate the amber-lit numbered lock. Green lamps mark a released lock. Some passages lead through adjoining rooms. Beyond the numbered door you may have to double back through a west or east arcade, climb or descend a flight of stairs, or ride an elevator. Walk to the centre of the car and wait for the opposite doors to open. Cross the middle again to return. The Keeper uses the parallel service passage to bypass the elevator. There is limited backtracking. Once you enter another new wing, the oldest wing seals behind you. Every tenth section is a sanctuary.
 
 Check suitcases for supplies. You have four slots. Keys and puzzle parts take no space. Bandages heal one wound, batteries recharge the light, energy drinks restore stamina and painkillers reduce sprint fatigue. A spare fuse can bypass a missing fuse. Set an alarm to ring in eight seconds, throw a bottle through an open doorway or wedge a side door shut. Break sight before hiding under a bed or in an open wardrobe.
 
@@ -74,6 +74,8 @@ Type `west`, `up`, `201` and `look behind me` to walk from reception to a guest 
 Run `node --test` with Node.js 20 or newer. No dependency install is required.
 
 - `src/sections.js` builds No Vacancy with `checkIn(seed, difficulty)`. Independent streams select geometry, decor, puzzles and supplies. The previous, active and next sections share aligned openings. The oldest section retires to a staff vestibule, with travel time carried forward. Positions rebase every hundred sections.
+- `src/fittings.js` places the furnishings used for rendering, collisions and sightlines. `src/furnishings.js` builds their models. The room names distinguish the dedicated archives, laundry, workshops and other spaces that share a base layout.
+- `src/crossings.js` shuffles four crossing types independently of the puzzle stream. The opening and three-row wings keep their direct exits. Each vertical crossing has two landing heights in building coordinates, shared by the renderer and navigation.
 - `src/puzzles.js` defines section objectives, documents, item effects, guidance and lock verification. Add templates to the appropriate complexity pool and keep each dependency reachable before the numbered door.
 - `test/vacancy.test.js` drives the movement and interaction controllers through 120 sections with reloads, validates both faces of doors and checks generation, health, sanctuary and staff access.
 - `src/walk.js` handles continuous movement, collisions, interactions, stairs and lift travel.

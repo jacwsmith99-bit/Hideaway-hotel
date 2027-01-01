@@ -1,5 +1,5 @@
-import { dressRoom } from './furnishings.js?v=13'
-import { stairX } from './plan.js?v=13'
+import { dressRoom } from './furnishings.js?v=14'
+import { stairX } from './plan.js?v=14'
 // Viewpoints are in room-local metres. Last three values give the look target.
 export const viewpoints = {
   lobby: {

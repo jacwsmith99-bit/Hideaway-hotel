@@ -1,8 +1,9 @@
+import { itinerary } from './crossings.js?v=14'
 // The seed is split by purpose. Opening drawers or changing the AI's random
 // choices can never change a later lock or room.
-import { edge, room, door } from './world.js?v=13'
-import { shape, invalidate, spawn, across, inside } from './navigation.js?v=13'
-import { puzzle, letters, supplies } from './puzzles.js?v=13'
+import { edge, room, door } from './world.js?v=14'
+import { shape, invalidate, spawn, across, inside } from './navigation.js?v=14'
+import { puzzle, letters, supplies } from './puzzles.js?v=14'
 
 export function stream(seed, n, salt) {
   let a = (seed ^ Math.imul(n, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca6b)) >>> 0
@@ -91,6 +92,7 @@ function build(g, n, start, fallback = false) {
     kind,
     safe,
     start,
+    y: prev?.endY ?? prev?.y ?? 4.6,
     ids: [],
     sides: [],
     entry: 'h' + n + 'a',
@@ -112,7 +114,7 @@ function build(g, n, start, fallback = false) {
       lit: true,
       layout: {
         x,
-        y: 4.6,
+        y: s.y,
         z,
         W,
         D,
@@ -268,9 +270,33 @@ function build(g, n, start, fallback = false) {
     if (safe || loot([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) < 6 - difficulty - Math.floor(intensity / 3))
       room(g, id).objects[2].stash.push(safe ? 'bandage' : loot(supplies))
   }
+  // Leave the tutorial and three-bay labyrinths direct. At most eight
+  // rooms in a two-bay wing, including its parallel staff passage.
+  s.remaining = prev?.remaining
+  s.lastRoute = prev?.lastRoute
+  if (n > 1 && rows < 3) {
+    const route = itinerary(s, prev, stream(g.seed, n, 5))
+    const { kind, sign, delta, name } = route
+    const D = sign ? 7 : kind === 'stairs' ? 10 : 5
+    const cx = sign ? (sign > 0 ? 6 : 4) : 5
+    const link = add('x' + n, name, 'crossing', cx, z - D / 2, sign ? 7.5 : 3.4, D)
+    link.cross = route
+    s.out = link.id
+    s.gateX = sign === 1 ? 3.5 : sign === -1 ? 6.5 : 5
+    s.endY = s.y + delta
+    connect(g, last, s.out, 0, s.gateX, q.free ? 'closed' : 'locked', { gate: n + 1 })
+    const staff = add('b' + n, 'Service passage', 'crossing', 12, z - D / 2, 3.4, D)
+    staff.safe = false
+    staff.lit = false
+    staff.cross = { kind: 'back', delta, sign: 0 }
+    s.staffEnd = staff.id
+    connect(g, east, staff.id, 0, 12, 'closed', { staff: true })
+    s.end -= D
+  }
   if (prev) {
-    connect(g, prev.exit, s.entry, 0, 5, prev.task.free ? 'closed' : 'locked', { gate: n })
-    connect(g, prev.staff, s.first, 0, 12, 'closed', { staff: true })
+    if (prev.out) connect(g, prev.out, s.entry, 0, 5)
+    else connect(g, prev.exit, s.entry, 0, 5, prev.task.free ? 'closed' : 'locked', { gate: n })
+    connect(g, prev.staffEnd || prev.staff, s.first, 0, 12, 'closed', { staff: true })
   }
   return s
 }
@@ -399,7 +425,7 @@ export function arrive(g) {
       k.body = {
         navigation: 1,
         x: 12,
-        y: 4.6,
+        y: rear.y ?? 4.6,
         z: rear.start + 2,
         yaw: 0,
         stride: 0,
@@ -428,7 +454,7 @@ export function arrive(g) {
       loose: [],
       layout: {
         x: 12,
-        y: 4.6,
+        y: rear.y ?? 4.6,
         z: rear.start + 2,
         W: 4,
         D: 4,

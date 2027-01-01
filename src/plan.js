@@ -21,7 +21,12 @@ export function threshold(r, id) {
     [side, offset] = L.portals[id]
   const [nx, nz] = directions[side],
     half = (side % 2 ? L.width : L.length) / 2
-  return worldPoint(r, nx * half - nz * offset, 0, nz * half + nx * offset)
+  return worldPoint(
+    r,
+    nx * half - nz * offset,
+    side === 0 ? r.cross?.delta || 0 : 0,
+    nz * half + nx * offset,
+  )
 }
 export function normal(r, id) {
   return directions[(r.layout.portals[id][0] + r.layout.rotation) % 4]

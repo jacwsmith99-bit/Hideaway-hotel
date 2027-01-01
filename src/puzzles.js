@@ -1,6 +1,6 @@
-import { room, edge, door } from './world.js?v=13'
-import { noise } from './keeper.js?v=13'
-import { shape, exitTo, distance } from './navigation.js?v=13'
+import { room, edge, door } from './world.js?v=14'
+import { noise } from './keeper.js?v=14'
+import { shape, exitTo, distance } from './navigation.js?v=14'
 
 export const supplies = [
   'bandage',
@@ -229,6 +229,8 @@ export function objective(g) {
     t = q.steps[q.index]
   if (!q.read && !q.free) return { id: s.entry, title: 'Read shift note' }
   if (t) return { id: t.id, title: t.title }
+  if (s.out && (q.done || q.free))
+    return { id: g.sections[s.n + 1].entry, title: room(g, s.out).name, gate: true }
   return { id: s.exit, title: q.done || q.free ? 'Next section' : q.title, gate: true }
 }
 // Player directions never use a service-only connection.
@@ -236,7 +238,7 @@ export function guidance(g) {
   const goal = objective(g)
   if (g.at === goal.id) {
     const at = goal.gate
-      ? exitTo(g, g.at, g.sections[g.depth + 1].entry)
+      ? exitTo(g, g.at, current(g).out || g.sections[g.depth + 1].entry)
       : shape(g, g.at).objects[0]
     return { ...at, title: goal.title }
   }
@@ -265,10 +267,10 @@ export function read(g, title, body) {
 export function unlock(g, keys = []) {
   const s = current(g),
     q = s.task,
-    d = door(g, s.exit, g.sections[s.n + 1].entry)
+    d = door(g, s.exit, s.out || g.sections[s.n + 1].entry)
   if (
     g.at !== s.exit ||
-    distance(g.walk, exitTo(g, s.exit, g.sections[s.n + 1].entry)) > 2.1 ||
+    distance(g.walk, exitTo(g, s.exit, s.out || g.sections[s.n + 1].entry)) > 2.1 ||
     q.done ||
     q.index < q.steps.length
   )
@@ -280,7 +282,7 @@ export function unlock(g, keys = []) {
   }
   q.done = true
   d.state = 'open'
-  g.walk.swing = { from: g.at, id: g.sections[s.n + 1].entry, time: g.walk.clock }
+  g.walk.swing = { from: g.at, id: s.out || g.sections[s.n + 1].entry, time: g.walk.clock }
   g.walk.effect = 'door'
   g.walk.revision++
   noise(g, g.at, 6)

@@ -1,18 +1,19 @@
+import { footHeight, carMotion, carTime } from './crossings.js?v=14'
 // Continuous simulation. Positions are in building metres at foot level.
 // All persistent state is JSON. Derived geometry lives outside the save.
-import { nextLock, release, trySeal } from './entrance.js?v=13'
-import { start, discover } from './game.js?v=13'
-import { room, name, door, route, list, edge } from './world.js?v=13'
-import { stairX, stairRun, liftX } from './plan.js?v=13'
-import { local, shape, spawn, distance, invalidate } from './navigation.js?v=13'
-import { arrive } from './sections.js?v=13'
-import { guidance, handle } from './puzzles.js?v=13'
-import { sees as observed } from './perception.js?v=13'
-import { hunt } from './stalker.js?v=13'
-export { sees } from './stalker.js?v=13'
-export { shape } from './navigation.js?v=13'
-import { goal, observe, fixtures, interact } from './guide.js?v=13'
-import { noise, tick, audible } from './keeper.js?v=13'
+import { nextLock, release, trySeal } from './entrance.js?v=14'
+import { start, discover } from './game.js?v=14'
+import { room, name, door, route, list, edge } from './world.js?v=14'
+import { stairX, stairRun, liftX } from './plan.js?v=14'
+import { local, shape, spawn, distance, invalidate } from './navigation.js?v=14'
+import { arrive } from './sections.js?v=14'
+import { guidance, handle } from './puzzles.js?v=14'
+import { sees as observed } from './perception.js?v=14'
+import { hunt } from './stalker.js?v=14'
+export { sees } from './stalker.js?v=14'
+export { shape } from './navigation.js?v=14'
+import { goal, observe, fixtures, interact } from './guide.js?v=14'
+import { noise, tick, audible } from './keeper.js?v=14'
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
 export function begin(seed) {
@@ -58,6 +59,10 @@ function enter(g, to) {
   change(g)
   const r = room(g)
   if (g.sections) {
+    if (r.cross?.kind === 'elevator') {
+      g.walk.carSide = g.walk.z > r.layout.z ? 1 : -1
+      tell(g, 'Step to the centre to ride.', 2)
+    } else delete g.walk.carSide
     arrive(g)
     if (r.safe) tell(g, 'Sanctuary · He cannot enter.')
     else if (r.section !== room(g, g.previous).section)
@@ -173,20 +178,39 @@ function valid(g, x, z) {
         return inTower(g, x, z)
       }
       enter(g, pass.to)
-      p.y = L.y
+      p.y = pass.y
       return true
     }
   }
   if (solids.some(([a, b, c, d]) => x > a + 1e-6 && x < c - 1e-6 && z > b + 1e-6 && z < d - 1e-6))
     return false
-  p.y = L.y
+  if (p.carSide) {
+    if ((z - L.z) * p.carSide < -0.08) {
+      p.car = { elapsed: 0, from: p.y, to: L.y + (p.carSide > 0 ? r.cross.delta : 0) }
+      p.effect = 'door'
+      tell(g, p.car.to > p.y ? 'Going up' : 'Going down', carTime)
+      change(g)
+    }
+  } else p.y = footHeight(r, z)
   return true
+}
+function rideCar(g, dt) {
+  const p = g.walk,
+    c = p.car
+  c.elapsed = Math.min(carTime, c.elapsed + dt)
+  p.y = c.from + (c.to - c.from) * carMotion(c.elapsed).progress
+  if (c.elapsed >= carTime) {
+    p.carSide *= -1
+    delete p.car
+    p.effect = 'door'
+    change(g)
+  }
 }
 // Resolve axes separately to slide along walls. Limit travel per sample even
 // when the display misses frames, so a narrow door can never be skipped.
 export function move(g, dx, dz) {
   const p = g.walk
-  if (g.hiding || p.lift || g.outcome) return 0
+  if (g.hiding || p.car || p.lift || g.outcome) return 0
   // Ease small thumbstick alignment errors at the jamb of an open door.
   if (!p.stair && Math.abs(dx) + Math.abs(dz) > 0.002) {
     for (const e of shape(g, g.at).exits) {
@@ -205,7 +229,7 @@ export function move(g, dx, dz) {
   const count = Math.ceil(Math.hypot(dx, dz) / 0.055),
     x = p.x,
     z = p.z
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < count && !p.car; i++) {
     if (dx && valid(g, p.x + dx / count, p.z)) p.x += dx / count
     if (dz && valid(g, p.x, p.z + dz / count)) p.z += dz / count
   }
@@ -309,7 +333,7 @@ function targets(g) {
 export function focus(g) {
   const p = g.walk
   if (g.hiding) return { kind: 'leave', label: 'Come out' }
-  if (p.lift || p.stair || g.outcome) return null
+  if (p.car || p.lift || p.stair || g.outcome) return null
   let best = null,
     score = Infinity
   for (const t of targets(g)) {
@@ -330,7 +354,27 @@ export function focus(g) {
   return best
 }
 export function waypoint(g) {
-  if (g.sections) return guidance(g)
+  if (g.sections) {
+    const target = guidance(g),
+      r = room(g)
+    if (r.cross?.sign) {
+      const { z, x, W } = r.layout,
+        sign = r.cross.sign,
+        p = g.walk
+      // Walk around the end of the return wall before aiming for the exit.
+      const side = Math.sign(target.z - z)
+      if ((p.z - z) * side < 1.04) {
+        const turn = x + sign * (W / 2 - 1.12)
+        const near = (p.x - turn) * sign < -0.46 && (p.z - z) * side < -0.91
+        return {
+          x: turn,
+          z: z + side * (near ? -1.48 : 1.48),
+          title: near ? (turn > p.x ? 'East passage' : 'West passage') : 'Around the corner',
+        }
+      }
+    }
+    return target
+  }
   const p = g.walk,
     objective = goal(g),
     r = room(g)
@@ -648,7 +692,8 @@ export function advance(g, input, dt) {
     }
     if (g.lastSound?.time >= g.time - 1 && audible(g) && p.noticeTime <= 0) tell(g, audible(g), 3)
   }
-  if (p.lift) ride(g, dt)
+  if (p.car) rideCar(g, dt)
+  else if (p.lift) ride(g, dt)
   else if (!g.hiding) {
     const { side = 0, forward = 0, run = false } = input
     const amount = Math.hypot(side, forward)

@@ -1,11 +1,12 @@
-import { cameraFov } from './perception.js?v=13'
-import { neighborhood, sightlines, shaft } from './visibility.js?v=13'
-import { decorate, viewpoints } from './estate.js?v=13'
-import { heightAt, liftX, worldPoint, stairRun } from './plan.js?v=13'
-import { travel, track, motion, viaLift } from './travel.js?v=13'
+import { passage } from './passage.js?v=14'
+import { cameraFov } from './perception.js?v=14'
+import { neighborhood, sightlines, shaft } from './visibility.js?v=14'
+import { decorate, viewpoints } from './estate.js?v=14'
+import { heightAt, liftX, worldPoint, stairRun } from './plan.js?v=14'
+import { travel, track, motion, viaLift } from './travel.js?v=14'
 import * as T from '../vendor/three.module.min.js'
-import { texture } from './textures.js?v=13'
-import { edge, door, room, name } from './world.js?v=13'
+import { texture } from './textures.js?v=14'
+import { edge, door, room, name } from './world.js?v=14'
 
 const pi = Math.PI,
   brass = 0xc7924d,
@@ -155,7 +156,7 @@ export function createView(canvas) {
       p.add(l)
       return l
     }
-    if (r.lit) {
+    if (r.lit && !r.cross) {
       point(
         scene,
         0,
@@ -217,7 +218,8 @@ export function createView(canvas) {
         spanLength = sideWall ? d : w,
         D = sideWall ? w : d
       const p = group(scene, 0, 0, 0, sides[side])
-      const q = group(p, 0, 0, -D / 2)
+      const q = group(p, 0, side === 0 ? r.cross?.delta || 0 : 0, -D / 2)
+      if (r.cross?.delta && sideWall) return q
       const holes = Object.entries(portals).filter(([, pos]) => pos[0] === side)
       if (side === 0 && L.lift !== undefined) holes.push(['lift', [0, L.lift]])
       holes.sort((a, b) => a[1][1] - b[1][1])
@@ -310,7 +312,8 @@ export function createView(canvas) {
           box(frame, 0, 1.18, -0.1, half * 2, 2.4, 0.08, 0x0c0a08)
         }
         const gate = door(g, id, target)
-        if (gate?.gate && gate.gate > r.section) {
+        const forwardGate = gate?.gate && !r.cross && gate.gate > r.section
+        if (forwardGate) {
           const colour = mat(state === 'locked' ? 0xff8c49 : 0x82ffae, '', 1, 1, true)
           for (const sign of [-1, 1]) {
             box(frame, sign * 0.69, 1.2, 0.135, 0.055, 2.42, 0.045, brass)
@@ -324,6 +327,8 @@ export function createView(canvas) {
             box(frame, 0.24, 1.54, 0.2, 0.29, 0.06, 0.03, colour)
           }
         }
+        // The elevator has its own moving signs above the sliding gates.
+        if (r.cross?.kind === 'elevator') continue
         const number = /^\d/.test(target)
         plaque(
           frame,
@@ -333,7 +338,8 @@ export function createView(canvas) {
           gate?.staff
             ? 'Staff only'
             : gate?.gate
-              ? 'Section ' + String(room(g, target).section).padStart(3, '0')
+              ? 'Section ' +
+                String(forwardGate ? gate.gate : room(g, target).section).padStart(3, '0')
               : number
                 ? target
                 : name(g, target),
@@ -343,41 +349,44 @@ export function createView(canvas) {
       span(from, spanLength / 2)
       return q
     }
-    floor(
-      scene,
-      0,
-      0,
-      w,
-      d,
-      mat(
-        0xffffff,
-        lobby
-          ? 'marble'
-          : id === 's20'
-            ? 'parquet'
-            : service || id === 'baths' || r.type === 'winter'
-              ? 'tile'
-              : 'boards',
-        w / 2,
-        d / 2,
-      ),
-    )
-    {
-      box(scene, 0, H + 0.06, 0, w, 0.12, d, mat(0xd4c9ab, 'plaster'))
-      if (
-        !service &&
-        !L.height &&
-        r.type !== 'winter' &&
-        r.type !== 'service' &&
-        !(r.section && /^(Archives|Records)/.test(r.name))
+    if (!r.cross?.delta) {
+      floor(
+        scene,
+        0,
+        0,
+        w,
+        d,
+        mat(
+          0xffffff,
+          lobby
+            ? 'marble'
+            : id === 's20'
+              ? 'parquet'
+              : service || id === 'baths' || r.type === 'winter'
+                ? 'tile'
+                : 'boards',
+          w / 2,
+          d / 2,
+        ),
       )
-        rug(scene, 0, 0, hall ? 1.65 : w * 0.58, d - 0.8)
-      for (let z = hall ? -5 : 0; z <= (hall ? 5 : 0); z += 5) {
-        tube(scene, 0, H - 0.11, z, 0.32, 0.11, dark)
-        ball(scene, 0, H - 0.22, z, 0.24, 0.14, 0.24, shine)
-        if (!service)
-          for (const x of [-1, 1])
-            if (z === 0) box(scene, x * (w * 0.5 - 0.23), H - 0.065, z, 0.13, 0.18, d, wood)
+      {
+        box(scene, 0, H + 0.06, 0, w, 0.12, d, mat(0xd4c9ab, 'plaster'))
+        if (
+          !service &&
+          !r.cross &&
+          !L.height &&
+          r.type !== 'winter' &&
+          r.type !== 'service' &&
+          !(r.section && /^(Archives|Records)/.test(r.name))
+        )
+          rug(scene, 0, 0, hall ? 1.65 : w * 0.58, d - 0.8)
+        for (let z = hall ? -5 : 0; z <= (hall ? 5 : 0); z += 5) {
+          tube(scene, 0, H - 0.11, z, 0.32, 0.11, dark)
+          ball(scene, 0, H - 0.22, z, 0.24, 0.14, 0.24, shine)
+          if (!service)
+            for (const x of [-1, 1])
+              if (z === 0) box(scene, x * (w * 0.5 - 0.23), H - 0.065, z, 0.13, 0.18, d, wood)
+        }
       }
     }
     const walls = [0, 1, 2, 3].map(wall)
@@ -420,7 +429,7 @@ export function createView(canvas) {
       framed(walls[side === 1 ? 1 : 3], windowZ * side, 1.9, 0.095, 1.3, 1.45, 'window')
       if (r.lit) point(scene, side * (w / 2 - 0.55), 2, windowZ, 0x80b5e4, 4, 4)
     }
-    decorate(r, id, {
+    const tools = {
       flat,
       ring: (q, ...args) => mesh(q, linkRing, ...args),
       movable,
@@ -446,7 +455,9 @@ export function createView(canvas) {
       lamp,
       wood,
       shine,
-    })
+    }
+    if (r.cross) passage(g, r, tools)
+    else decorate(r, id, tools)
     function token(p, item, x, y, z) {
       if (item.includes('key')) {
         tube(p, x, y, z, 0.054, 0.024, brass)
@@ -1429,6 +1440,7 @@ export function createView(canvas) {
           actor.visible && b.path.length,
         ].join('/')
         const animating =
+          p.car ||
           p.opening != null ||
           ride ||
           p.clock - (p.swing?.time ?? -1) < 0.44 ||

@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkIn, arrive, refurnish } from '../src/sections.js?v=13'
-import { shape, local } from '../src/navigation.js?v=13'
-import { fittings, roomRole } from '../src/fittings.js?v=13'
-import { line } from '../src/perception.js?v=13'
+import { checkIn, arrive, refurnish } from '../src/sections.js?v=14'
+import { shape, local } from '../src/navigation.js?v=14'
+import { fittings, roomRole } from '../src/fittings.js?v=14'
+import { line } from '../src/perception.js?v=14'
 
 test('deterministic fixtures for every wing keep the doorways clear', () => {
   const g = checkIn(38),
@@ -15,6 +15,7 @@ test('deterministic fixtures for every wing keep the doorways clear', () => {
       const r = g.rooms[id],
         s = shape(g, id),
         role = roomRole(r)
+      if (r.cross) continue
       seen.add(role)
       assert.deepEqual(s.fixtures, fittings(structuredClone(r)))
       assert.ok(s.fixtures.length >= 2, role)

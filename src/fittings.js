@@ -1,3 +1,4 @@
+import { partition } from './crossings.js?v=14'
 // Local metres, facing +Z. Keep the plan independent of render order, links
 // (including future staff doors) and gameplay RNG so old saves get the same room.
 const east = {
@@ -53,6 +54,7 @@ const heights = {
 export function fittings(r) {
   const list = []
   if (!r.section) return list
+  if (r.cross) return r.cross.sign ? [partition(r)] : list
   const { W, D, style, flip } = r.layout
   const role = roomRole(r)
   function put(kind, x, z, width, depth, turn = 0) {

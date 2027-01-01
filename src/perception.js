@@ -1,6 +1,7 @@
-import { shape, distance, exitTo } from './navigation.js?v=13'
-import { room, edge } from './world.js?v=13'
-import { stairX, stairRun } from './plan.js?v=13'
+import { flightRun } from './crossings.js?v=14'
+import { shape, distance, exitTo } from './navigation.js?v=14'
+import { room, edge } from './world.js?v=14'
+import { stairX, stairRun } from './plan.js?v=14'
 
 // Trace eye-height rays through the actual door openings. Clearance boxes for
 // movement include shoulder room, and a low desk is not full-height cover.
@@ -13,6 +14,21 @@ function occluders(g, id) {
   const add = (x, z, w, d, h, base = 0) =>
     cover.push([L.x + x - w, L.y + base, L.z + z - d, L.x + x + w, L.y + h, L.z + z + d])
   for (const f of s.fixtures) add(f.x, f.z, f.halfX, f.halfZ, f.height)
+  if (r.cross?.delta && r.cross.kind === 'stairs') {
+    // Treads hide a crouching player below the upper landing.
+    for (let i = 0; i < 20; i++) {
+      const step = r.cross.delta / 20,
+        depth = flightRun(L) / 20
+      add(
+        0,
+        (9.5 - i) * depth,
+        L.W / 2,
+        depth / 2,
+        Math.max(i * step, (i + 1) * step),
+        Math.min(0, r.cross.delta) - 0.14,
+      )
+    }
+  }
   if (r.screen) add(r.screen.x, r.screen.z, 1.27, 0.12, 2.25)
   if (r.type === 'reception') add(1, 1, 2.57, 0.59, 1.06)
   if (id === 'lobby') {
@@ -71,6 +87,8 @@ export function line(g, from, a, to, b, eye = 1.67, target = 1.35) {
     delta = [b.x - a.x, b.y + target - origin[1], b.z - a.z]
   let t0 = -0.0001
   for (let depth = 0; depth <= 5; depth++) {
+    const r = room(g, from)
+    if (r.cross?.kind === 'elevator' && (g.at !== from || g.walk.car)) return false
     if (occluders(g, from).some((box) => intersects(box, origin, delta))) return false
     if (from === to) return true
     let hit

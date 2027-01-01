@@ -1,7 +1,7 @@
 // Decisions for continuous play. Only perception samples the player. Travel
 // uses room IDs from evidence and fixed copies of the last observed pose.
-import { room, edge, route, pick } from './world.js?v=13'
-import { sound, evidence } from './keeper.js?v=13'
+import { room, edge, route, pick } from './world.js?v=14'
+import { sound, evidence } from './keeper.js?v=14'
 import {
   shape,
   spawn,
@@ -15,14 +15,17 @@ import {
   pathLength,
   length,
   distance,
-} from './navigation.js?v=13'
-import { sees, visibleFrom, observePlayer, line, looks, facing } from './perception.js?v=13'
+} from './navigation.js?v=14'
+import { sees, visibleFrom, observePlayer, line, looks, facing } from './perception.js?v=14'
 export { sees }
 
 const pace = { routine: 1.55, stalk: 3.25, shadow: 1.92, wait: 2.35, evade: 6.35, commit: 5.45 }
 const forbidden = (g, e) =>
   g.sections &&
-  (room(g, e.to).safe || e.d?.state === 'locked' || (e.d?.rear && room(g, e.to).type === 'service'))
+  (room(g, e.to).cross?.kind === 'elevator' ||
+    room(g, e.to).safe ||
+    e.d?.state === 'locked' ||
+    (e.d?.rear && room(g, e.to).type === 'service'))
 const blocked = (g, id, e) => forbidden(g, e) || g.field.blocked[edge(id, e.to)]
 const bearing = (b, t) => {
   if (t) b.yaw = facing(b, t)
@@ -294,7 +297,7 @@ function followLead(g) {
 function decide(g) {
   const k = g.keeper,
     b = k.body
-  if (b.shaft || b.path[0]?.arrive) return
+  if (b.shaft || b.path[0]?.arrive || (room(g, k.at).cross?.delta && b.path.length)) return
   // A nearby footfall or opening door can draw a glance behind him.
   // It still needs an unobstructed line and enough light to identify you.
   const alert =

@@ -1,12 +1,12 @@
-import { noise } from '../src/keeper.js?v=13'
+import { noise } from '../src/keeper.js?v=14'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkIn, arrive, validate } from '../src/sections.js?v=13'
-import { objective, guidance, unlock, consume } from '../src/puzzles.js?v=13'
-import { shape, inside, exitTo, offset, spawn } from '../src/navigation.js?v=13'
-import { door, room } from '../src/world.js?v=13'
-import { move, focus, use, advance } from '../src/walk.js?v=13'
-import { threshold } from '../src/plan.js?v=13'
+import { checkIn, arrive, validate } from '../src/sections.js?v=14'
+import { objective, guidance, unlock, consume } from '../src/puzzles.js?v=14'
+import { shape, inside, exitTo, offset, spawn } from '../src/navigation.js?v=14'
+import { door, room } from '../src/world.js?v=14'
+import { move, focus, use, advance } from '../src/walk.js?v=14'
+import { threshold } from '../src/plan.js?v=14'
 
 function aim(g, t) {
   const p = g.walk
@@ -19,6 +19,11 @@ function walk(g, end) {
   assert.ok(path, 'route ' + g.at + ' ' + JSON.stringify(end))
   for (const t of path) {
     move(g, t.x - p.x, t.z - p.z)
+    if (p.car) {
+      for (let i = 0; i < 80 && p.car; i++) advance(g, {}, 0.04)
+      assert.ok(!p.car)
+      move(g, t.x - p.x, t.z - p.z)
+    }
     assert.ok(
       Math.hypot(p.x - t.x, p.z - t.z) < 0.07,
       'obstacle ' + g.at + ' ' + JSON.stringify(t) + ' at ' + p.x + ' ' + p.z,

@@ -1,7 +1,7 @@
-import { advance, direction, focus, tell, use, waypoint } from './walk.js?v=13'
-import { room } from './world.js?v=13'
-import { current, consume, objective, unlock } from './puzzles.js?v=13'
-import { pad } from './sections.js?v=13'
+import { advance, direction, focus, tell, use, waypoint } from './walk.js?v=14'
+import { room } from './world.js?v=14'
+import { current, consume, objective, unlock } from './puzzles.js?v=14'
+import { pad } from './sections.js?v=14'
 const $ = (id) => document.getElementById(id)
 const limit = (n, low, high) => Math.max(low, Math.min(high, n))
 const label = (id, text) => {
@@ -136,7 +136,7 @@ export function firstPerson({ save, exit, paint, again, record }) {
   function help() {
     open('Paused')
     note(
-      'Reach the next numbered door. Read the shift note, solve the lock and keep moving. Green sanctuaries are safe. The Keeper can take staff shortcuts.',
+      'Reach the next numbered door. Read the shift note, solve the lock and keep moving. Walk into the centre of an elevator to ride. Green sanctuaries are safe. The Keeper can take staff shortcuts.',
     )
     note(
       coarse
@@ -415,16 +415,23 @@ export function firstPerson({ save, exit, paint, again, record }) {
   function hud() {
     const p = g.walk,
       t = focus(g)
-    if (marked !== p.revision || p.stair) {
+    if (marked !== p.revision || p.stair || room(g).cross?.sign) {
       marker = waypoint(g)
       marked = p.stair ? -1 : p.revision
-      label('area', p.stair ? 'Stairwell' : room(g).name)
+      const r = room(g)
+      const returning = r.cross && g.previous === g.sections[r.section + 1]?.entry
+      const area =
+        returning && r.cross.delta
+          ? (r.cross.kind === 'stairs' ? 'Stairs ' : 'Elevator ') +
+            (r.cross.delta > 0 ? 'down' : 'up')
+          : r.name
+      label('area', p.stair ? 'Stairwell' : area)
       label('level', 'Section ' + pad(room(g).section) + (room(g).safe ? ' · Safe' : ''))
     }
     label('count', '♥'.repeat(3 - g.injury) + '♡'.repeat(g.injury))
     label('roomActions', g.light ? 'Light · ' + g.field.charge : 'Light')
     $('roomActions').hidden = !!(p.lift || p.stair || g.hiding)
-    $('compass').hidden = !p.heading || !!p.lift || !!g.hiding
+    $('compass').hidden = !p.heading || !!p.lift || !!p.car || !!g.hiding
     const angle = direction(g, marker)
     $('compass').firstElementChild.style.transform = 'rotate(' + -angle + 'rad)'
     const title =

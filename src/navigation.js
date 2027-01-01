@@ -1,7 +1,8 @@
-import { fittings } from './fittings.js?v=13'
-import { room, door } from './world.js?v=13'
-import { worldPoint, normal, threshold, stairX, stairRun } from './plan.js?v=13'
-import { obstacles, clear } from './travel.js?v=13'
+import { footHeight, flightRun } from './crossings.js?v=14'
+import { fittings } from './fittings.js?v=14'
+import { room, door } from './world.js?v=14'
+import { worldPoint, normal, threshold, stairX, stairRun } from './plan.js?v=14'
+import { obstacles, clear } from './travel.js?v=14'
 
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const point = ([x, y, z]) => ({ x, y, z })
@@ -92,7 +93,7 @@ export function spawn(g, id) {
         Math.abs(z - L.z) < L.D / 2 - 0.4 &&
         !shape(g, id).solids.some(([a, b, c, d]) => x > a && x < c && z > b && z < d)
       )
-        return { x, y: L.y, z }
+        return { x, y: footHeight(r, z), z }
     }
   throw Error('No floor space in ' + id)
 }
@@ -248,6 +249,22 @@ function ends(l, p) {
 }
 export function inside(g, id, a, b) {
   const l = levels(g, id)
+  const r = room(g, id)
+  // Break a path at the two landings, so even a fast pursuer stays on
+  // the treads. A passenger car has no internal obstacles.
+  if (r.cross?.delta) {
+    if (!validPoint(l.floor, b)) return null
+    const path = [],
+      L = r.layout,
+      run = flightRun(L)
+    for (const sign of a.z > b.z ? [1, -1] : [-1, 1]) {
+      const z = L.z + (sign * run) / 2,
+        t = (z - a.z) / (b.z - a.z)
+      if (t > 0 && t < 1) path.push({ x: a.x + t * (b.x - a.x), z, y: footHeight(r, z) })
+    }
+    path.push({ ...pos(b), y: footHeight(r, b.z) })
+    return path
+  }
   if (!l.upper) return flat(l.floor, a, b)
   for (const r of l.ramps) {
     if (
